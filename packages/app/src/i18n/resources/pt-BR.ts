@@ -1452,7 +1452,7 @@ export const ptBR: TranslationResources = {
       discord: "Discord",
       github: "Criar issue no GitHub",
       whatsNew: "Novidades",
-      appName: "Paseo",
+      appName: "Exorseo",
     },
     sections: {
       search: "Buscar",

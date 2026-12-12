@@ -6,4 +6,6 @@ export {
   promptHasChatHistoryAttachment,
   renderProviderPromptText,
   type ProviderSwitchHandoffResult,
+  type ProviderSwitchTakeoverContext,
+  type TakeoverWorkspaceSnapshot,
 } from "./handoff-context.js";

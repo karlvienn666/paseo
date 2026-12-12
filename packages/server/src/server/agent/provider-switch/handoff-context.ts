@@ -15,6 +15,10 @@ import {
 export const HANDOFF_TAIL_LIMIT = 80;
 export const MAX_HANDOFF_CONTEXT_CHARS = MAX_FORK_CONTEXT_CHARS;
 const MAX_HANDOFF_METADATA_CHARS = 1_000;
+const MAX_PINNED_GOAL_CHARS = 1_500;
+const MAX_INTERRUPTED_PROMPT_CHARS = 1_500;
+const MAX_FAILURE_MESSAGE_CHARS = 600;
+const MAX_CHANGED_FILES = 25;
 const HANDOFF_OMITTED_MARKER = "[Earlier chat history omitted]\n";
 const HANDOFF_CONTEXT_KINDS: readonly AgentTimelineItem["type"][] = [
   "user_message",
@@ -25,31 +29,129 @@ const HANDOFF_CONTEXT_KINDS: readonly AgentTimelineItem["type"][] = [
 
 type TextAgentAttachment = Extract<AgentAttachment, { type: "text" }>;
 
+export interface TakeoverWorkspaceSnapshot {
+  branch?: string | null;
+  isDirty?: boolean;
+  diffStat?: { additions: number; deletions: number; filesChanged?: number } | null;
+  changedFiles?: readonly string[];
+}
+
+export interface ProviderSwitchTakeoverContext {
+  pinnedGoal?: string | null;
+  trigger?: "manual" | "assisted" | "auto";
+  failureReason?: string | null;
+  failureMessage?: string | null;
+  interruptedPrompt?: string | null;
+  workspaceSnapshot?: TakeoverWorkspaceSnapshot | null;
+  recentlyTouchedFiles?: readonly string[];
+}
+
 export interface ProviderSwitchHandoffResult {
   attachment: TextAgentAttachment | null;
   summary: ProviderSwitchContextSummary;
 }
 
-function trimMetadata(value: string | null | undefined): string | null {
+function trimMetadata(
+  value: string | null | undefined,
+  maxChars = MAX_HANDOFF_METADATA_CHARS,
+): string | null {
   const trimmed = value?.trim();
-  return trimmed ? trimmed.slice(0, MAX_HANDOFF_METADATA_CHARS) : null;
+  if (!trimmed) return null;
+  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
+}
+
+function formatWorkspaceSnapshotSection(
+  ws: TakeoverWorkspaceSnapshot | null | undefined,
+): string | null {
+  if (!ws) return null;
+  const wsLines: string[] = [];
+  if (ws.branch) wsLines.push(`Branch: ${ws.branch}`);
+  if (ws.isDirty !== undefined) {
+    wsLines.push(`Working tree: ${ws.isDirty ? "dirty (uncommitted changes)" : "clean"}`);
+  }
+  if (ws.diffStat) {
+    const filesPart =
+      ws.diffStat.filesChanged !== undefined ? `${ws.diffStat.filesChanged} files, ` : "";
+    wsLines.push(`Diff stat: ${filesPart}+${ws.diffStat.additions} / -${ws.diffStat.deletions}`);
+  }
+  if (ws.changedFiles && ws.changedFiles.length > 0) {
+    const capped = ws.changedFiles.slice(0, MAX_CHANGED_FILES);
+    const extra = ws.changedFiles.length - capped.length;
+    const list = capped.map((entry) => `- ${entry}`).join("\n");
+    wsLines.push(`Changed files:\n${list}${extra > 0 ? `\n- ...and ${extra} more` : ""}`);
+  }
+  return wsLines.length > 0 ? `## Workspace State (Live Snapshot)\n${wsLines.join("\n")}` : null;
+}
+
+function formatTakeoverStatusSection(takeover: ProviderSwitchTakeoverContext): string | null {
+  const statusLines: string[] = [];
+  if (takeover.trigger) {
+    statusLines.push(`Takeover mode: ${takeover.trigger}`);
+  }
+  if (takeover.failureReason) {
+    statusLines.push(`Reason: ${takeover.failureReason}`);
+  }
+  const failureMessage = trimMetadata(takeover.failureMessage, MAX_FAILURE_MESSAGE_CHARS);
+  if (failureMessage) {
+    statusLines.push(`Previous provider error: ${failureMessage}`);
+  }
+  const interruptedPrompt = trimMetadata(takeover.interruptedPrompt, MAX_INTERRUPTED_PROMPT_CHARS);
+  if (interruptedPrompt) {
+    statusLines.push(`Interrupted user request:\n${interruptedPrompt}`);
+  }
+  return statusLines.length > 0 ? `## Takeover Status\n${statusLines.join("\n")}` : null;
+}
+
+function formatTakeoverContextSection(
+  takeover: ProviderSwitchTakeoverContext | null | undefined,
+): string | null {
+  if (!takeover) return null;
+  const sections: string[] = [];
+
+  const pinnedGoal = trimMetadata(takeover.pinnedGoal, MAX_PINNED_GOAL_CHARS);
+  if (pinnedGoal) {
+    sections.push(`## Original Goal (Pinned)\n${pinnedGoal}`);
+  }
+
+  const statusSection = formatTakeoverStatusSection(takeover);
+  if (statusSection) sections.push(statusSection);
+
+  const wsSection = formatWorkspaceSnapshotSection(takeover.workspaceSnapshot);
+  if (wsSection) sections.push(wsSection);
+
+  if (takeover.recentlyTouchedFiles && takeover.recentlyTouchedFiles.length > 0) {
+    const unique = Array.from(new Set(takeover.recentlyTouchedFiles)).slice(0, MAX_CHANGED_FILES);
+    sections.push(`## Recently Touched Files\n${unique.map((file) => `- ${file}`).join("\n")}`);
+  }
+
+  return sections.length > 0 ? sections.join("\n\n") : null;
 }
 
 function wrapHandoffContextText(input: {
   body: string;
+  takeoverSection?: string | null;
   fromProvider: AgentProvider;
   toProvider: AgentProvider;
   agentTitle?: string | null;
   cwd?: string | null;
 }): string {
   const header = [
-    `Chat history from this Paseo conversation before switching from ${input.fromProvider} to ${input.toProvider}.`,
+    `Chat history from this Exorseo/Paseo conversation before switching from ${input.fromProvider} to ${input.toProvider}.`,
   ];
   const agentTitle = trimMetadata(input.agentTitle);
   const cwd = trimMetadata(input.cwd);
   if (agentTitle) header.push(`Conversation: ${agentTitle}`);
   if (cwd) header.push(`Directory: ${cwd}`);
-  return `<chat-history-summary>\n${header.join("\n")}\n\n${input.body}\n</chat-history-summary>`;
+  const blocks: string[] = [header.join("\n")];
+  if (input.takeoverSection) {
+    blocks.push(input.takeoverSection);
+  }
+  if (input.body) {
+    blocks.push(
+      input.takeoverSection ? `## Recent Conversation History\n${input.body}` : input.body,
+    );
+  }
+  return `<chat-history-summary>\n${blocks.join("\n\n")}\n</chat-history-summary>`;
 }
 
 function fitHandoffEntries(
@@ -104,6 +206,7 @@ export function buildProviderSwitchHandoff(input: {
   agentTitle?: string | null;
   cwd?: string | null;
   budgetChars?: number;
+  takeoverContext?: ProviderSwitchTakeoverContext | null;
 }): ProviderSwitchHandoffResult {
   const budgetChars = input.budgetChars ?? MAX_HANDOFF_CONTEXT_CHARS;
   const tailWindowExceeded = input.rows.length > HANDOFF_TAIL_LIMIT;
@@ -118,8 +221,9 @@ export function buildProviderSwitchHandoff(input: {
       includeExternalToolInput: false,
     },
   );
+  const takeoverSection = formatTakeoverContextSection(input.takeoverContext);
 
-  if (entries.length === 0 && !hasOlder) {
+  if (entries.length === 0 && !hasOlder && !takeoverSection) {
     return {
       attachment: null,
       summary: {
@@ -131,19 +235,29 @@ export function buildProviderSwitchHandoff(input: {
     };
   }
 
-  const wrapperOverhead = wrapHandoffContextText({
-    body: "",
-    fromProvider: input.fromProvider,
-    toProvider: input.toProvider,
-    agentTitle: input.agentTitle,
-    cwd: input.cwd,
-  }).length;
+  const wrapperOverhead =
+    wrapHandoffContextText({
+      body: entries.length > 0 || hasOlder ? "x" : "",
+      takeoverSection,
+      fromProvider: input.fromProvider,
+      toProvider: input.toProvider,
+      agentTitle: input.agentTitle,
+      cwd: input.cwd,
+    }).length - (entries.length > 0 || hasOlder ? 1 : 0);
   const bodyBudget = Math.max(0, budgetChars - wrapperOverhead);
 
-  const fitted =
-    entries.length > 0
-      ? fitHandoffEntries(entries, bodyBudget, hasOlder)
-      : { body: HANDOFF_OMITTED_MARKER.trimEnd(), includedItems: 0, charBudgetTruncated: false };
+  let fitted: { body: string; includedItems: number; charBudgetTruncated: boolean };
+  if (entries.length > 0) {
+    fitted = fitHandoffEntries(entries, bodyBudget, hasOlder);
+  } else if (hasOlder) {
+    fitted = {
+      body: HANDOFF_OMITTED_MARKER.trimEnd(),
+      includedItems: 0,
+      charBudgetTruncated: false,
+    };
+  } else {
+    fitted = { body: "", includedItems: 0, charBudgetTruncated: false };
+  }
 
   const omittedReasons: string[] = [];
   if (hasOlder) omittedReasons.push("tail_window_limit");
@@ -151,6 +265,7 @@ export function buildProviderSwitchHandoff(input: {
 
   const text = wrapHandoffContextText({
     body: fitted.body,
+    takeoverSection,
     fromProvider: input.fromProvider,
     toProvider: input.toProvider,
     agentTitle: input.agentTitle,

@@ -59,6 +59,24 @@ export {
   type AgentProfile,
   type AgentSkillSelection,
 } from "./agent-profile.js";
+import {
+  FailoverCandidateSchema,
+  FailoverConfigSchema,
+  FailoverReasonSchema,
+  FailoverTriggerSchema,
+} from "./failover-config.js";
+export {
+  FailoverCandidateSchema,
+  FailoverConfigSchema,
+  FailoverReasonSchema,
+  FailoverTargetSchema,
+  FailoverTriggerSchema,
+  type FailoverCandidate,
+  type FailoverConfig,
+  type FailoverReason,
+  type FailoverTarget,
+  type FailoverTrigger,
+} from "./failover-config.js";
 import { PluginIdSchema, PluginRequirementsSchema, PluginSourceSchema } from "./plugin-config.js";
 export {
   PluginIdSchema,
@@ -332,6 +350,7 @@ export const MutableDaemonConfigSchema = z
     appendSystemPrompt: z.string().default(""),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
+    failover: FailoverConfigSchema.optional(),
     skills: z.object({ selection: AgentSkillSelectionSchema.optional() }).optional(),
     pluginsEnabled: z.boolean().optional(),
     plugins: z.record(PluginIdSchema, PluginSourceSchema).optional(),
@@ -364,6 +383,7 @@ export const MutableDaemonConfigPatchSchema = z
     appendSystemPrompt: z.string().optional(),
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
+    failover: FailoverConfigSchema.optional(),
     pluginsEnabled: z.boolean().optional(),
     plugins: z.record(PluginIdSchema, PluginSourceSchema).optional(),
     features: SpeechSettingsPatchSchema.optional(),
@@ -934,6 +954,8 @@ export const AgentTimelineItemPayloadSchema: z.ZodType<AgentTimelineItem, unknow
     toModel: z.string().nullable().optional(),
     fromSessionId: z.string().nullable().optional(),
     toSessionId: z.string().nullable().optional(),
+    trigger: FailoverTriggerSchema.nullable().optional(),
+    reason: z.string().nullable().optional(),
     context: z.object({
       includedItems: z.number().int().nonnegative(),
       truncated: z.boolean(),
@@ -2597,6 +2619,29 @@ export const AgentProviderSwitchRequestSchema = z.object({
   activeTurnBehavior: z.literal("queue").optional(),
 });
 
+export const AgentFailoverListCandidatesRequestSchema = z.object({
+  type: z.literal("agent.failover.list_candidates.request"),
+  requestId: z.string(),
+  agentId: z.string(),
+  forceRefreshUsage: z.boolean().optional(),
+});
+
+export const AgentFailoverTakeoverRequestSchema = z.object({
+  type: z.literal("agent.failover.takeover.request"),
+  requestId: z.string(),
+  agentId: z.string(),
+  candidateId: z.string().optional(),
+  provider: AgentProviderSchema.optional(),
+  model: z.string().nullable().optional(),
+  modeId: z.string().nullable().optional(),
+  thinkingOptionId: z.string().nullable().optional(),
+  providerOptions: z.record(z.string(), z.unknown()).optional(),
+  resumePrompt: z.string().optional(),
+  reason: FailoverReasonSchema.optional(),
+  trigger: FailoverTriggerSchema.optional(),
+  includeWorkspaceSnapshot: z.boolean().optional(),
+});
+
 export const UpdateAgentResponseMessageSchema = z.object({
   type: z.literal("update_agent_response"),
   payload: AgentActionResponsePayloadSchema,
@@ -3993,6 +4038,8 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   SetVoiceModeMessageSchema,
   SendAgentMessageRequestSchema,
   AgentProviderSwitchRequestSchema,
+  AgentFailoverListCandidatesRequestSchema,
+  AgentFailoverTakeoverRequestSchema,
   WaitForFinishRequestSchema,
   DaemonGetStatusRequestSchema,
   DaemonTailscaleSetRequestSchema,
@@ -4516,6 +4563,8 @@ export const ServerInfoStatusPayloadSchema = z
         timelineRewindOperations: z.boolean().optional(),
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
         providerSwitching: z.boolean().optional(),
+        // COMPAT(providerFailover): added in Exorseo v0.21.1, remove gate after 2027-06-30.
+        providerFailover: z.boolean().optional(),
         // COMPAT(agentTimelinePromptIndex): added in v0.2.X, drop the gate when floor >= v0.2.X.
         agentTimelinePromptIndex: z.boolean().optional(),
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
@@ -6102,6 +6151,38 @@ export const AgentProviderSwitchResponseMessageSchema = z.object({
     // Present when the switch was queued: it has not happened yet.
     deliveryStatus: z.literal("queued").optional(),
     messageId: z.string().optional(),
+  }),
+});
+
+export const AgentFailoverListCandidatesResponseMessageSchema = z.object({
+  type: z.literal("agent.failover.list_candidates.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
+    recommendedCandidateId: z.string().nullable().optional(),
+    candidates: z.array(FailoverCandidateSchema),
+    detectedReason: FailoverReasonSchema.nullable().optional(),
+    lastError: z.string().nullable().optional(),
+    interruptedPrompt: z.string().nullable().optional(),
+    error: z.string().nullable(),
+  }),
+});
+
+export const AgentFailoverTakeoverResponseMessageSchema = z.object({
+  type: z.literal("agent.failover.takeover.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
+    accepted: z.boolean(),
+    switchedTo: z
+      .object({
+        provider: AgentProviderSchema,
+        model: z.string().nullable().optional(),
+        label: z.string().optional(),
+      })
+      .optional(),
+    agent: AgentSnapshotPayloadSchema.optional(),
+    error: z.string().nullable(),
   }),
 });
 
@@ -8538,6 +8619,8 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   WorkspaceMarkUnreadResponseSchema,
   SendAgentMessageResponseMessageSchema,
   AgentProviderSwitchResponseMessageSchema,
+  AgentFailoverListCandidatesResponseMessageSchema,
+  AgentFailoverTakeoverResponseMessageSchema,
   SetVoiceModeResponseMessageSchema,
   DaemonGetStatusResponseSchema,
   DaemonTailscaleSetResponseSchema,
@@ -8781,6 +8864,12 @@ export type SendAgentMessageResponseMessage = z.infer<typeof SendAgentMessageRes
 export type AgentProviderSwitchResponseMessage = z.infer<
   typeof AgentProviderSwitchResponseMessageSchema
 >;
+export type AgentFailoverListCandidatesResponseMessage = z.infer<
+  typeof AgentFailoverListCandidatesResponseMessageSchema
+>;
+export type AgentFailoverTakeoverResponseMessage = z.infer<
+  typeof AgentFailoverTakeoverResponseMessageSchema
+>;
 export type SetVoiceModeResponseMessage = z.infer<typeof SetVoiceModeResponseMessageSchema>;
 export type SetAgentModeResponseMessage = z.infer<typeof SetAgentModeResponseMessageSchema>;
 export type SetAgentModelResponseMessage = z.infer<typeof SetAgentModelResponseMessageSchema>;
@@ -8922,6 +9011,10 @@ export type FetchAgentRequestMessage = z.infer<typeof FetchAgentRequestMessageSc
 export type AgentForkContextRequestMessage = z.infer<typeof AgentForkContextRequestMessageSchema>;
 export type SendAgentMessageRequest = z.infer<typeof SendAgentMessageRequestSchema>;
 export type AgentProviderSwitchRequest = z.infer<typeof AgentProviderSwitchRequestSchema>;
+export type AgentFailoverListCandidatesRequest = z.infer<
+  typeof AgentFailoverListCandidatesRequestSchema
+>;
+export type AgentFailoverTakeoverRequest = z.infer<typeof AgentFailoverTakeoverRequestSchema>;
 export type WaitForFinishRequest = z.infer<typeof WaitForFinishRequestSchema>;
 export type DictationStreamStartMessage = z.infer<typeof DictationStreamStartMessageSchema>;
 export type DictationStreamChunkMessage = z.infer<typeof DictationStreamChunkMessageSchema>;

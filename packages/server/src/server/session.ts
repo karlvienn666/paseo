@@ -119,6 +119,7 @@ import {
   resolveCreateAgentTitles,
   resolveFirstAgentPromptTitle,
 } from "./agent/create-agent-title.js";
+import type { ProviderFailoverService } from "./agent/failover/index.js";
 import { respondToAgentPermission } from "./agent/permission-response.js";
 import type { VoiceCallerContext, VoiceSpeakHandler } from "./voice-types.js";
 import type { ScriptHealthState } from "./script-health-monitor.js";
@@ -662,6 +663,7 @@ export interface SessionOptions {
       forceRefresh?: boolean;
       reportIds?: string[];
     }): Promise<UsageReportEntry[]>;
+    resolveTargetUsageReports?: import("./plugins/index.js").PluginService["resolveTargetUsageReports"];
     listLegacyUsage(): Promise<{ fetchedAt: string; providers: ProviderUsage[] }>;
   };
   orchestrationSkills?: import("./orchestration-skills/index.js").OrchestrationSkills;
@@ -672,6 +674,7 @@ export interface SessionOptions {
   speechModels?: SpeechModelsSessionOptions["runtime"];
   terminalManager: TerminalManager | null;
   providerSnapshotManager: ProviderSnapshotManager;
+  providerFailoverService?: ProviderFailoverService;
   hubExecutionAgents?: HubExecutionAgents;
   hubRelationships?: HubRelationshipManagement;
   scriptRuntimeStore?: WorkspaceScriptRuntimeStore;
@@ -985,6 +988,7 @@ export class Session {
   >();
   private readonly terminalManager: TerminalManager | null;
   private readonly providerSnapshotManager: ProviderSnapshotManager;
+  private readonly providerFailoverService: ProviderFailoverService | null;
   private readonly tunnelManager: TunnelManager | null;
   private readonly scriptRuntimeStore: WorkspaceScriptRuntimeStore | null;
   private readonly getDaemonTcpPort: (() => number | null) | null;
@@ -1485,6 +1489,7 @@ export class Session {
       logger: this.sessionLogger,
     });
     this.providerSnapshotManager = providerSnapshotManager;
+    this.providerFailoverService = options.providerFailoverService ?? null;
     this.tunnelManager = tunnelManager ?? null;
     this.scriptRuntimeStore = scriptRuntimeStore ?? null;
     this.workspaceSetupObservation = workspaceSetupObservation ?? new WorkspaceSetupObservation();
@@ -3491,6 +3496,10 @@ export class Session {
         return this.handleAgentRewindRequest(msg, source);
       case "agent.provider.switch.request":
         return this.handleAgentProviderSwitchRequest(msg, source);
+      case "agent.failover.list_candidates.request":
+        return this.handleAgentFailoverListCandidatesRequest(msg, source);
+      case "agent.failover.takeover.request":
+        return this.handleAgentFailoverTakeoverRequest(msg, source);
       default:
         return undefined;
     }
@@ -10311,6 +10320,190 @@ export class Session {
       this.emitForSource(
         {
           type: "agent.provider.switch.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId,
+            accepted: false,
+            error: errorToFriendlyMessage(error),
+          },
+        },
+        source,
+      );
+    }
+  }
+
+  private async handleAgentFailoverListCandidatesRequest(
+    msg: Extract<SessionInboundMessage, { type: "agent.failover.list_candidates.request" }>,
+    source?: object,
+  ): Promise<void> {
+    if (!this.providerFailoverService) {
+      this.emitForSource(
+        {
+          type: "agent.failover.list_candidates.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            candidates: [],
+            error: "Provider failover service is not enabled on this host",
+          },
+        },
+        source,
+      );
+      return;
+    }
+
+    const resolved = await this.resolveAgentIdentifier(msg.agentId);
+    if (!resolved.ok) {
+      this.emitForSource(
+        {
+          type: "agent.failover.list_candidates.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            candidates: [],
+            error: resolved.error,
+          },
+        },
+        source,
+      );
+      return;
+    }
+
+    const agentId = resolved.agentId;
+    try {
+      const result = await this.providerFailoverService.listCandidates(agentId, {
+        forceRefreshUsage: msg.forceRefreshUsage,
+      });
+      if (this.delivery.requestSignal.aborted) return;
+      this.emitForSource(
+        {
+          type: "agent.failover.list_candidates.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId,
+            recommendedCandidateId: result.recommendedCandidateId,
+            candidates: result.candidates,
+            detectedReason: result.detectedReason,
+            lastError: result.lastError,
+            interruptedPrompt: result.interruptedPrompt,
+            error: null,
+          },
+        },
+        source,
+      );
+    } catch (error) {
+      if (this.delivery.requestSignal.aborted) return;
+      this.emitForSource(
+        {
+          type: "agent.failover.list_candidates.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId,
+            candidates: [],
+            error: errorToFriendlyMessage(error),
+          },
+        },
+        source,
+      );
+    }
+  }
+
+  private async handleAgentFailoverTakeoverRequest(
+    msg: Extract<SessionInboundMessage, { type: "agent.failover.takeover.request" }>,
+    source?: object,
+  ): Promise<void> {
+    if (!this.providerFailoverService) {
+      this.emitForSource(
+        {
+          type: "agent.failover.takeover.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            accepted: false,
+            error: "Provider failover service is not enabled on this host",
+          },
+        },
+        source,
+      );
+      return;
+    }
+
+    const resolved = await this.resolveAgentIdentifier(msg.agentId);
+    if (!resolved.ok) {
+      this.emitForSource(
+        {
+          type: "agent.failover.takeover.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId: msg.agentId,
+            accepted: false,
+            error: resolved.error,
+          },
+        },
+        source,
+      );
+      return;
+    }
+
+    const agentId = resolved.agentId;
+    try {
+      const outcome = await this.providerFailoverService.executeTakeover(agentId, {
+        candidateId: msg.candidateId,
+        provider: msg.provider,
+        model: msg.model,
+        modeId: msg.modeId,
+        thinkingOptionId: msg.thinkingOptionId,
+        providerOptions: msg.providerOptions,
+        resumePrompt: msg.resumePrompt,
+        reason: msg.reason,
+        trigger: msg.trigger ?? "assisted",
+        includeWorkspaceSnapshot: msg.includeWorkspaceSnapshot,
+      });
+      if (this.delivery.requestSignal.aborted) return;
+      const agentPayload =
+        (await this.getAgentPayloadById(agentId)) ?? toAgentPayload(outcome.agent);
+      this.emitForSource(
+        {
+          type: "agent.failover.takeover.response",
+          payload: {
+            requestId: msg.requestId,
+            agentId,
+            accepted: true,
+            switchedTo: outcome.switchedTo,
+            agent: agentPayload,
+            error: null,
+          },
+        },
+        source,
+      );
+    } catch (error) {
+      if (this.delivery.requestSignal.aborted) return;
+      if (error instanceof AgentProviderSwitchStartError) {
+        this.handleAgentRunError(
+          agentId,
+          error.cause ?? error,
+          "Failed to start turn after failover takeover",
+        );
+        const agentPayload =
+          (await this.getAgentPayloadById(agentId)) ?? toAgentPayload(error.agent);
+        this.emitForSource(
+          {
+            type: "agent.failover.takeover.response",
+            payload: {
+              requestId: msg.requestId,
+              agentId,
+              accepted: false,
+              agent: agentPayload,
+              error: errorToFriendlyMessage(error),
+            },
+          },
+          source,
+        );
+        return;
+      }
+      this.emitForSource(
+        {
+          type: "agent.failover.takeover.response",
           payload: {
             requestId: msg.requestId,
             agentId,

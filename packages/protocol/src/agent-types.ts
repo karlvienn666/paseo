@@ -434,6 +434,8 @@ export interface ProviderSwitchTimelineItem {
   toModel?: string | null;
   fromSessionId?: string | null;
   toSessionId?: string | null;
+  trigger?: "manual" | "assisted" | "auto" | null;
+  reason?: string | null;
   context: ProviderSwitchContextSummary;
 }
 
