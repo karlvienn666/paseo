@@ -112,6 +112,7 @@ import { WorkspaceSetupRuntime } from "./workspace-setup-runtime.js";
 import { WorkspaceArchiveOperations } from "./workspace-archive-operations.js";
 import type { WorkspaceArchiveFactory } from "./workspace-archive/index.js";
 import { ProjectIconStore } from "../utils/project-custom-icon.js";
+import { ProviderFailoverService } from "./agent/failover/index.js";
 
 function resolveWorkspaceArchiveOperations(
   operations: WorkspaceArchiveOperations | undefined,
@@ -850,6 +851,7 @@ export class VoiceAssistantWebSocketServer {
   // from any client or background caller coordinate through one boundary.
   private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
   private readonly providerSnapshotManager: ProviderSnapshotManager;
+  private readonly providerFailoverService: ProviderFailoverService;
   private onLifecycleIntent!: ((intent: SessionLifecycleIntent) => void) | null;
   private onBranchChanged!:
     | ((workspaceId: string, oldBranch: string | null, newBranch: string | null) => void)
@@ -1188,6 +1190,41 @@ export class VoiceAssistantWebSocketServer {
     });
 
     this.wss = this.createWebSocketServer(server, wsConfig, auth);
+    this.providerFailoverService = new ProviderFailoverService({
+      agentManager: this.agentManager,
+      agentStorage: this.agentStorage,
+      daemonConfigStore: this.daemonConfigStore,
+      providerCatalog: {
+        listAvailableProviders: (cwd) => {
+          const snapshot = this.providerSnapshotManager.getSnapshot(cwd);
+          return snapshot.records.map(({ entry }) => {
+            const defaultModel =
+              entry.models?.find((m) => m.isDefault)?.id ?? entry.models?.[0]?.id;
+            return {
+              provider: entry.provider,
+              label: entry.label ?? entry.provider,
+              available: entry.enabled !== false && entry.status === "ready",
+              ...(defaultModel ? { defaultModel } : {}),
+            };
+          });
+        },
+      },
+      usageResolver: this.pluginRuntime?.resolveTargetUsageReports
+        ? {
+            resolveTargetUsageReports: async (targets) => {
+              if (this.daemonConfigStore.get().usage?.enabled === false) {
+                return targets.map(() => []);
+              }
+              const scopes = targets.map((target) =>
+                this.providerSnapshotManager.resolveTargetUsageScope(target).catch(() => null),
+              );
+              return this.pluginRuntime!.resolveTargetUsageReports!(scopes, { maxWaitMs: 1200 });
+            },
+          }
+        : undefined,
+      logger: this.logger,
+    });
+    this.providerFailoverService.start();
     this.startRuntimeMetricsInterval();
     this.startApplicationSocketLeaseInterval();
 
@@ -1570,6 +1607,7 @@ export class VoiceAssistantWebSocketServer {
     this.unsubscribeSpeechReadiness = null;
     this.unsubscribeDaemonConfigChange?.();
     this.unsubscribeDaemonConfigChange = null;
+    this.providerFailoverService.stop();
     this.unsubscribePasswordChange?.();
     this.unsubscribePasswordChange = null;
     this.unsubscribeTerminalActivity?.();
@@ -2185,6 +2223,7 @@ export class VoiceAssistantWebSocketServer {
       speechModels: this.speech,
       terminalManager: this.terminalManager,
       providerSnapshotManager: this.providerSnapshotManager,
+      providerFailoverService: this.providerFailoverService,
       hubExecutionAgents: options.hubExecutionAgents,
       hubRelationships: options.hubRelationships,
       scriptRuntimeStore: this.scriptRuntimeStore ?? undefined,
@@ -2757,6 +2796,8 @@ export class VoiceAssistantWebSocketServer {
         timelineRewindOperations: true,
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
         providerSwitching: true,
+        // COMPAT(providerFailover): added in Exorseo v0.21.1, remove gate after 2027-06-30.
+        providerFailover: true,
         // COMPAT(agentTimelinePromptIndex): added in v0.2.X, drop the gate when floor >= v0.2.X.
         agentTimelinePromptIndex: true,
         // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.

@@ -1505,7 +1505,7 @@ export const zhCN: TranslationResources = {
       discord: "Discord",
       github: "创建 GitHub Issue",
       whatsNew: "新功能",
-      appName: "Paseo",
+      appName: "Exorseo",
     },
     sections: {
       search: "搜索",

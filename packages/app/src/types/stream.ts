@@ -111,6 +111,8 @@ export interface ProviderSwitchItem {
   toModel?: string | null;
   fromSessionId?: string | null;
   toSessionId?: string | null;
+  trigger?: "manual" | "assisted" | "auto" | null;
+  reason?: string | null;
   context?: ProviderSwitchContextSummary;
 }
 
@@ -1835,6 +1837,8 @@ function reduceTimelineProviderSwitch(
       ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
       ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
       ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
+      ...(item.trigger !== undefined ? { trigger: item.trigger } : {}),
+      ...(item.reason !== undefined ? { reason: item.reason } : {}),
       context: item.context,
     };
     return [...state.slice(0, pendingIndex), upgraded, ...state.slice(pendingIndex + 1)];
@@ -1851,6 +1855,8 @@ function reduceTimelineProviderSwitch(
     ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
     ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
     ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
+    ...(item.trigger !== undefined ? { trigger: item.trigger } : {}),
+    ...(item.reason !== undefined ? { reason: item.reason } : {}),
     context: item.context,
   };
 

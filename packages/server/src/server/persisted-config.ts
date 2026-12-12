@@ -21,6 +21,7 @@ import {
   writePrivateFileAtomicSync,
 } from "./private-files.js";
 import { AgentProfileSchema, AgentSkillSelectionSchema } from "@getpaseo/protocol/agent-profile";
+import { FailoverConfigSchema } from "@getpaseo/protocol/failover-config";
 import { DirectoryPluginSourceSchema, PluginIdSchema } from "@getpaseo/protocol/plugin-config";
 import { TerminalProfileSchema } from "@getpaseo/protocol/terminal-profile";
 import { DaemonPermissionSchema } from "@getpaseo/protocol/daemon-permissions";
@@ -386,6 +387,7 @@ export const PersistedConfigSchema = z
         appendSystemPrompt: z.string().optional(),
         terminalProfiles: z.array(TerminalProfileSchema).optional(),
         agentProfiles: z.array(AgentProfileSchema).optional(),
+        failover: FailoverConfigSchema.optional(),
         cors: z
           .object({
             allowedOrigins: z.array(z.string()).optional(),

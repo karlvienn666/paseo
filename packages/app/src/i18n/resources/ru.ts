@@ -1540,7 +1540,7 @@ export const ru: TranslationResources = {
       discord: "Discord",
       github: "Создать issue на GitHub",
       whatsNew: "Что нового",
-      appName: "Paseo",
+      appName: "Exorseo",
     },
     sections: {
       search: "Поиск",

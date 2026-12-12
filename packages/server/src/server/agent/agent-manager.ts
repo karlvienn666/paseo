@@ -111,6 +111,7 @@ import {
   prependHandoffAttachment,
   promptHasChatHistoryAttachment,
   renderProviderPromptText,
+  type ProviderSwitchTakeoverContext,
 } from "./provider-switch/index.js";
 import type { AgentOwner } from "./agent-owner.js";
 import type {
@@ -295,6 +296,12 @@ export interface SwitchAgentProviderInput {
    * that is disabled or unavailable leaves the turn running.
    */
   interruptRunning?: boolean;
+  /** Optional rich takeover metadata (pinned goal, git snapshot, failure reason). */
+  takeoverContext?: ProviderSwitchTakeoverContext | null;
+  /** How the switch was triggered (manual, assisted takeover, or automatic failover). */
+  trigger?: "manual" | "assisted" | "auto";
+  /** Human/machine reason for the switch (e.g. quota_exhausted, rate_limited). */
+  reason?: string | null;
   /**
    * Optional hook invoked while the switch still holds exclusive admission on `agentId`,
    * after the target session is registered. Callers pass `switchReservationToken` into
@@ -3317,6 +3324,7 @@ export class AgentManager {
     existingLive: ActiveManagedAgent | null,
     source: { fromProvider: AgentProvider; persistedTitle: string | null; cwd: string },
     toProvider: AgentProvider,
+    takeoverContext?: ProviderSwitchTakeoverContext | null,
   ) {
     if (existingLive) {
       await this.settleOpenRewind(existingLive, { judge: false });
@@ -3326,6 +3334,20 @@ export class AgentManager {
       limit: HANDOFF_TAIL_LIMIT,
       wholeTurns: true,
     });
+    let resolvedTakeover = takeoverContext ?? null;
+    if (resolvedTakeover && !resolvedTakeover.pinnedGoal) {
+      const prompts = await this.timeline.readPrompts(scope).catch(() => null);
+      const firstPrompt = prompts?.rows.find(
+        (row) =>
+          !row.rejected && row.item.type === "user_message" && row.item.text.trim().length > 0,
+      );
+      if (firstPrompt && firstPrompt.item.type === "user_message") {
+        resolvedTakeover = {
+          ...resolvedTakeover,
+          pinnedGoal: firstPrompt.item.text,
+        };
+      }
+    }
     return buildProviderSwitchHandoff({
       rows: tail.rows,
       hasOlder: tail.hasOlder,
@@ -3333,6 +3355,7 @@ export class AgentManager {
       toProvider,
       agentTitle: source.persistedTitle,
       cwd: source.cwd,
+      ...(resolvedTakeover ? { takeoverContext: resolvedTakeover } : {}),
     });
   }
 
@@ -3434,6 +3457,7 @@ export class AgentManager {
         existingLive,
         source,
         input.toProvider,
+        input.takeoverContext,
       );
 
       intent = await this.timeline.beginProviderSwitch(scope, {
@@ -3459,6 +3483,8 @@ export class AgentManager {
         toModel: targetRuntimeInfo?.model ?? storedConfig.model ?? null,
         fromSessionId: source.fromPersistence?.sessionId ?? null,
         toSessionId: targetPersistence?.sessionId ?? null,
+        ...(input.trigger ? { trigger: input.trigger } : {}),
+        ...(input.reason ? { reason: input.reason } : {}),
         context: handoff.summary,
       };
       const markerSeq = await this.commitProviderSwitchMarker(

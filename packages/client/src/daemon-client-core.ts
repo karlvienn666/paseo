@@ -154,6 +154,11 @@ import type {
   AgentRewindResponseMessage,
   AgentProviderSwitchRequest,
   AgentProviderSwitchResponseMessage,
+  AgentFailoverListCandidatesResponseMessage,
+  AgentFailoverTakeoverResponseMessage,
+  FailoverCandidate,
+  FailoverReason,
+  FailoverTrigger,
   ListTerminalsResponse,
   CreateTerminalResponse,
   SubscribeTerminalResponse,
@@ -758,6 +763,41 @@ export class AgentProviderSwitchError extends Error {
     super(message);
     this.name = "AgentProviderSwitchError";
   }
+}
+
+export interface ListFailoverCandidatesOptions {
+  forceRefreshUsage?: boolean;
+}
+
+export interface ListFailoverCandidatesResult {
+  agentId: string;
+  recommendedCandidateId: string | null;
+  candidates: FailoverCandidate[];
+  detectedReason: FailoverReason | null;
+  lastError: string | null;
+  interruptedPrompt: string | null;
+}
+
+export interface ExecuteAgentTakeoverOptions {
+  candidateId?: string;
+  provider?: AgentProvider;
+  model?: string | null;
+  modeId?: string | null;
+  thinkingOptionId?: string | null;
+  providerOptions?: Record<string, unknown>;
+  resumePrompt?: string;
+  reason?: FailoverReason;
+  trigger?: FailoverTrigger;
+  includeWorkspaceSnapshot?: boolean;
+}
+
+export interface ExecuteAgentTakeoverResult {
+  agent?: AgentSnapshotPayload;
+  switchedTo?: {
+    provider: AgentProvider;
+    model?: string | null;
+    label?: string;
+  };
 }
 
 export interface AgentAttentionRequiredNotification {
@@ -5150,6 +5190,96 @@ export class DaemonClientCore {
     return {
       ...(payload.agent ? { agent: payload.agent } : {}),
       ...(payload.deliveryStatus ? { deliveryStatus: payload.deliveryStatus } : {}),
+    };
+  }
+
+  async listFailoverCandidates(
+    agentId: string,
+    options?: ListFailoverCandidatesOptions,
+  ): Promise<ListFailoverCandidatesResult> {
+    if (this.lastServerInfoMessage?.features?.providerFailover !== true) {
+      throw new Error("Update the Exorseo host to use quota-aware AI failover and takeover.");
+    }
+    const requestId = this.createRequestId();
+    const message = this.codec.parseInbound({
+      type: "agent.failover.list_candidates.request",
+      requestId,
+      agentId,
+      ...(options?.forceRefreshUsage !== undefined
+        ? { forceRefreshUsage: options.forceRefreshUsage }
+        : {}),
+    });
+    const payload: AgentFailoverListCandidatesResponseMessage["payload"] = await this.sendRequest({
+      requestId,
+      message,
+      options: { skipQueue: true },
+      select: (msg) => {
+        if (msg.type !== "agent.failover.list_candidates.response") return null;
+        if (msg.payload.requestId !== requestId) return null;
+        return msg.payload;
+      },
+    });
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    return {
+      agentId: payload.agentId,
+      recommendedCandidateId: payload.recommendedCandidateId ?? null,
+      candidates: payload.candidates,
+      detectedReason: payload.detectedReason ?? null,
+      lastError: payload.lastError ?? null,
+      interruptedPrompt: payload.interruptedPrompt ?? null,
+    };
+  }
+
+  async executeAgentTakeover(
+    agentId: string,
+    options: ExecuteAgentTakeoverOptions = {},
+  ): Promise<ExecuteAgentTakeoverResult> {
+    if (this.lastServerInfoMessage?.features?.providerFailover !== true) {
+      throw new Error("Update the Exorseo host to use quota-aware AI failover and takeover.");
+    }
+    const requestId = this.createRequestId();
+    const message = this.codec.parseInbound({
+      type: "agent.failover.takeover.request",
+      requestId,
+      agentId,
+      ...(options.candidateId !== undefined ? { candidateId: options.candidateId } : {}),
+      ...(options.provider !== undefined ? { provider: options.provider } : {}),
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
+      ...(options.thinkingOptionId !== undefined
+        ? { thinkingOptionId: options.thinkingOptionId }
+        : {}),
+      ...(options.providerOptions !== undefined
+        ? { providerOptions: options.providerOptions }
+        : {}),
+      ...(options.resumePrompt !== undefined ? { resumePrompt: options.resumePrompt } : {}),
+      ...(options.reason !== undefined ? { reason: options.reason } : {}),
+      ...(options.trigger !== undefined ? { trigger: options.trigger } : {}),
+      ...(options.includeWorkspaceSnapshot !== undefined
+        ? { includeWorkspaceSnapshot: options.includeWorkspaceSnapshot }
+        : {}),
+    });
+    const payload: AgentFailoverTakeoverResponseMessage["payload"] = await this.sendRequest({
+      requestId,
+      message,
+      options: { skipQueue: true },
+      select: (msg) => {
+        if (msg.type !== "agent.failover.takeover.response") return null;
+        if (msg.payload.requestId !== requestId) return null;
+        return msg.payload;
+      },
+    });
+    if (!payload.accepted) {
+      throw new AgentProviderSwitchError(
+        payload.error ?? "executeAgentTakeover rejected",
+        payload.agent,
+      );
+    }
+    return {
+      ...(payload.agent ? { agent: payload.agent } : {}),
+      ...(payload.switchedTo ? { switchedTo: payload.switchedTo } : {}),
     };
   }
 

@@ -66,6 +66,7 @@ import { useProviderIcon } from "@/components/provider-icons";
 import { HostAgentToolsRow } from "./agent-tools-row";
 import { RestartRecoveryRow } from "./restart-recovery-card";
 import { IdleRuntimeCleanupRow } from "./idle-runtime-cleanup-card";
+import { FailoverSettingsSection } from "./failover-settings-card";
 import { restartDaemonFromSettings, updateDaemonFromSettings } from "./daemon-lifecycle";
 
 const ThemedRestart = withUnistyles(RotateCw);
@@ -446,6 +447,8 @@ export function HostDaemonPage({ serverId }: { serverId: string }) {
       {!isLocalDaemon ? <UpdateDaemonCard key={host.serverId} host={host} /> : null}
 
       <HostAgentRuntimeSection serverId={serverId} />
+
+      <FailoverSettingsSection serverId={serverId} />
 
       <SettingsSection title={t("settings.host.daemon.dangerZone")}>
         <RestartDaemonCard host={host} />

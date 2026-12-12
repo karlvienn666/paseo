@@ -2,7 +2,7 @@
   "name": "@getpaseo/desktop",
   "version": "0.21.6",
   "private": true,
-  "description": "Paseo desktop app (Electron wrapper)",
+  "description": "Exorseo desktop app (Electron wrapper, based on Paseo — Apache-2.0)",
   "homepage": "https://paseo.sh",
   "license": "Apache-2.0",
   "author": {

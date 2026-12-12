@@ -1,9 +1,9 @@
 npmRebuild: false
 appId: sh.paseo.desktop
-productName: Paseo
+productName: Exorseo
 executableName: Paseo
 protocols:
-  - name: Paseo agent link
+  - name: Exorseo agent link
     schemes:
       - paseo
 afterPack: ./scripts/after-pack.js

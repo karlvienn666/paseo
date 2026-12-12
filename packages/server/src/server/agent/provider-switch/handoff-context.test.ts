@@ -153,4 +153,42 @@ describe("buildProviderSwitchHandoff", () => {
     expect(renderProviderPromptText(combined)).toContain("<chat-history-summary>");
     expect(renderProviderPromptText(combined)).toContain("Continue here");
   });
+
+  it("preserves pinned goal, workspace snapshot, and interrupted prompt on takeover even with empty history", () => {
+    const handoff = buildProviderSwitchHandoff({
+      rows: [],
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      agentTitle: "Implement failover",
+      cwd: "/repo",
+      takeoverContext: {
+        pinnedGoal: "Build quota-aware AI failover and 1-click takeover",
+        trigger: "auto",
+        failureReason: "quota exhausted",
+        failureMessage: "5-hour usage limit reached",
+        interruptedPrompt: "Finish wiring the settings UI",
+        workspaceSnapshot: {
+          branch: "feat/failover",
+          isDirty: true,
+          diffStat: { filesChanged: 4, additions: 120, deletions: 15 },
+          changedFiles: [" M packages/server/src/server/session.ts"],
+        },
+        recentlyTouchedFiles: ["packages/server/src/server/session.ts"],
+      },
+    });
+
+    expect(handoff.attachment).not.toBeNull();
+    const text = handoff.attachment!.text;
+    expect(text).toContain("## Original Goal (Pinned)");
+    expect(text).toContain("Build quota-aware AI failover and 1-click takeover");
+    expect(text).toContain("## Takeover Status");
+    expect(text).toContain("Takeover mode: auto");
+    expect(text).toContain("Reason: quota exhausted");
+    expect(text).toContain("Finish wiring the settings UI");
+    expect(text).toContain("## Workspace State (Live Snapshot)");
+    expect(text).toContain("Branch: feat/failover");
+    expect(text).toContain("Diff stat: 4 files, +120 / -15");
+    expect(text).toContain("packages/server/src/server/session.ts");
+  });
 });

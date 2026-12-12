@@ -1529,7 +1529,7 @@ export const ja: TranslationResources = {
       discord: "Discord",
       github: "GitHub Issueを作成",
       whatsNew: "新着情報",
-      appName: "Paseo",
+      appName: "Exorseo",
     },
     sections: {
       search: "検索",

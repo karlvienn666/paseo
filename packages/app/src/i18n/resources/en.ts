@@ -619,7 +619,7 @@ export const en = {
       copied: "Copied",
     },
     linkActions: {
-      openInPaseo: "Open in Paseo",
+      openInPaseo: "Open in Exorseo",
       openInDefaultBrowser: "Open in default browser",
       openInExternalApp: "Open in external app",
       copyLink: "Copy link",
@@ -1526,7 +1526,7 @@ export const en = {
       discord: "Discord",
       github: "Create GitHub issue",
       whatsNew: "What's new",
-      appName: "Paseo",
+      appName: "Exorseo",
     },
     sections: {
       search: "Search",
@@ -1736,7 +1736,7 @@ export const en = {
       close: "Close window",
     },
     quitting: {
-      title: "Quitting Paseo...",
+      title: "Quitting Exorseo...",
       detail: "Stopping the local daemon.",
     },
     daemon: {
@@ -1923,7 +1923,7 @@ export const en = {
     },
   },
   rootError: {
-    title: "Paseo ran into a problem.",
+    title: "Exorseo ran into a problem.",
     body: "Try again to reload the app. If this keeps happening, include the details below when you report it.",
     details: "Details",
   },
@@ -2006,7 +2006,7 @@ export const en = {
   },
   onboarding: {
     setup: {
-      title: "Paseo",
+      title: "Exorseo",
       stepCounter: "Step {{current}} of {{total}}",
       skip: "Skip setup",
       continue: "Continue",
@@ -2014,7 +2014,7 @@ export const en = {
       steps: {
         appearance: {
           label: "Appearance",
-          title: "Welcome to Paseo",
+          title: "Welcome to Exorseo",
           description: "Let's start by picking a look",
         },
         providers: {
@@ -2053,7 +2053,7 @@ export const en = {
         },
       },
     },
-    title: "Welcome to Paseo",
+    title: "Welcome to Exorseo",
     subtitle: "Connect your computer to get started",
     actions: {
       settings: "Settings",

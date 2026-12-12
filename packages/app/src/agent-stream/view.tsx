@@ -1045,6 +1045,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 toProvider={item.toProvider}
                 fromModel={item.fromModel}
                 toModel={item.toModel}
+                trigger={item.trigger}
+                reason={item.reason}
                 context={item.context}
               />
             );
