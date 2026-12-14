@@ -7,8 +7,12 @@ import {
 } from "./agent-manager.js";
 import type { StoredAgentRecord } from "./agent-storage.js";
 import type { AgentProvider, AgentProviderNotice } from "./agent-sdk-types.js";
+import { orchestrationSwitchLabels } from "./orchestration/orchestrator-session.js";
 
-export type LifecycleAgentSnapshot = Pick<ManagedAgent, "id" | "cwd" | "lifecycle" | "internal">;
+export type LifecycleAgentSnapshot = Pick<
+  ManagedAgent,
+  "id" | "cwd" | "lifecycle" | "internal" | "labels"
+>;
 
 export interface LifecycleAgentManager {
   getAgent(agentId: string): LifecycleAgentSnapshot | null;
@@ -145,6 +149,8 @@ export async function updateAgentCommand(
     agentId: string;
     name?: string;
     labels?: Record<string, string>;
+    /** Settings → Agent tools → Orchestration; absent means on. */
+    orchestrationEnabled?: boolean;
   },
 ): Promise<UpdateAgentResult> {
   const title = input.name?.trim();
@@ -157,9 +163,16 @@ export async function updateAgentCommand(
     };
   }
 
+  const nextLabels = labels
+    ? orchestrationSwitchLabels({
+        previousLabels: dependencies.agentManager.getAgent(input.agentId)?.labels,
+        patch: labels,
+        enabled: input.orchestrationEnabled,
+      })
+    : undefined;
   await dependencies.agentManager.updateAgentMetadata(input.agentId, {
     ...(title ? { title } : {}),
-    ...(labels ? { labels } : {}),
+    ...(nextLabels ? { labels: nextLabels } : {}),
   });
 
   return {

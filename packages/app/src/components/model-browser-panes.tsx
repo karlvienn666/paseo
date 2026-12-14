@@ -18,6 +18,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Layers from "lucide-react-native/icons/layers";
 import Pencil from "lucide-react-native/icons/pencil";
 import Plus from "lucide-react-native/icons/plus";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import type { AgentProvider } from "@getpaseo/protocol/agent-types";
 import {
   AgentProfileGlyph,
@@ -56,6 +57,7 @@ import {
   type ModelPickerPane,
   type ModelPickerProjection,
   type ModelPickerRailItem,
+  type OrchestrationPresetRow,
 } from "@/components/model-browser-panes-view";
 import { groupProfilesByProviderModel } from "@/components/model-browser-view";
 import { Button } from "@/components/ui/button";
@@ -85,6 +87,10 @@ const ThemedAlertTriangle = withUnistyles(AlertTriangle);
 const ThemedChevronDown = withUnistyles(ChevronDown);
 const ThemedChevronRight = withUnistyles(ChevronRight);
 const ThemedLayers = withUnistyles(Layers);
+const ThemedSparkles = withUnistyles(Sparkles);
+function renderOrchestrationPencil(color: string) {
+  return <Pencil size={ICON_SIZE.sm} color={color} />;
+}
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedPlus = withUnistyles(Plus);
 
@@ -102,6 +108,10 @@ export interface ModelPickerActions {
   onEditProfile?: (profileId: string) => void;
   onRetryProvider?: (provider: AgentProvider) => void;
   isRetryingProvider: boolean;
+  /** Orchestration presets in the rail; absent when the host doesn't offer orchestration. */
+  onSelectOrchestration?: (presetId: string) => void;
+  onCreateOrchestration?: () => void;
+  onEditOrchestration?: (presetId: string) => void;
 }
 
 export interface DesktopModelPickerProps extends ModelPickerActions {
@@ -116,6 +126,8 @@ export interface DesktopModelPickerProps extends ModelPickerActions {
   serverId: string | null;
   /** The keyboard action that opened the picker; it closes it too. */
   toggleActionId?: string;
+  /** Orchestration presets for the rail; absent when the host doesn't offer orchestration. */
+  orchestration?: readonly OrchestrationPresetRow[] | null;
 }
 
 /**
@@ -134,6 +146,7 @@ export function DesktopModelPicker({
   profiles,
   serverId,
   toggleActionId,
+  orchestration,
   ...actions
 }: DesktopModelPickerProps) {
   const input = useMemo<ModelPickerInput<AgentProfilePickerRow>>(
@@ -143,8 +156,9 @@ export function DesktopModelPicker({
       canCreateProfile: Boolean(actions.onEditProfiles),
       selectedProvider,
       selectedModel,
+      orchestration: orchestration ?? null,
     }),
-    [actions.onEditProfiles, profiles, providers, selectedModel, selectedProvider],
+    [actions.onEditProfiles, orchestration, profiles, providers, selectedModel, selectedProvider],
   );
   const layout = resolveModelPickerLayout(input);
   const height = useMemo(() => resolveModelPickerHeight(input), [input]);
@@ -201,6 +215,7 @@ function ModelPickerBody({
   const { t } = useTranslation();
   const { onSelect, onApplyProfile, onEditProfiles, onCreateProfile, onEditProfile } = actions;
   const { onRetryProvider, isRetryingProvider } = actions;
+  const { onSelectOrchestration, onCreateOrchestration, onEditOrchestration } = actions;
   const stableActions = useMemo<ModelPickerActions>(
     () => ({
       onSelect,
@@ -210,15 +225,21 @@ function ModelPickerBody({
       onEditProfile,
       onRetryProvider,
       isRetryingProvider,
+      onSelectOrchestration,
+      onCreateOrchestration,
+      onEditOrchestration,
     }),
     [
       isRetryingProvider,
       onApplyProfile,
+      onCreateOrchestration,
       onCreateProfile,
+      onEditOrchestration,
       onEditProfile,
       onEditProfiles,
       onRetryProvider,
       onSelect,
+      onSelectOrchestration,
     ],
   );
   const [state, setState] = useState(() => createModelPickerState(input));
@@ -256,6 +277,14 @@ function ModelPickerBody({
         case "createProfile":
           if (!actions.onEditProfiles) return false;
           actions.onEditProfiles();
+          return true;
+        case "selectOrchestration":
+          if (!actions.onSelectOrchestration) return false;
+          actions.onSelectOrchestration(result.presetId);
+          return true;
+        case "createOrchestration":
+          if (!actions.onCreateOrchestration) return false;
+          actions.onCreateOrchestration();
           return true;
       }
     },
@@ -428,19 +457,33 @@ function RailRow({
   const { t } = useTranslation();
   const handlePress = useCallback(() => onSelect(item.key), [item.key, onSelect]);
   const providerId = item.kind === "provider" ? item.providerId : null;
-  const leadingSlot = useMemo(
-    () =>
-      providerId === null ? (
-        <ThemedLayers size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />
-      ) : (
-        <ModelProviderGlyph provider={providerId} serverId={serverId} size={ICON_SIZE.sm} />
-      ),
-    [providerId, serverId],
-  );
+  const isOrchestration = item.kind === "orchestration";
+  const leadingSlot = useMemo(() => {
+    if (isOrchestration) {
+      return <ThemedSparkles size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />;
+    }
+    return providerId === null ? (
+      <ThemedLayers size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />
+    ) : (
+      <ModelProviderGlyph provider={providerId} serverId={serverId} size={ICON_SIZE.sm} />
+    );
+  }, [isOrchestration, providerId, serverId]);
+  let railLabel: string;
+  let railTestID: string;
+  if (item.kind === "provider") {
+    railLabel = item.label;
+    railTestID = `model-provider-${item.providerId}`;
+  } else if (item.kind === "orchestration") {
+    railLabel = t("modelSelector.orchestration.entry");
+    railTestID = "model-picker-rail-orchestration";
+  } else {
+    railLabel = t("modelSelector.profiles");
+    railTestID = "model-picker-rail-profiles";
+  }
   const trailingSlot = useMemo(() => <RailRowStatus item={item} />, [item]);
   return (
     <ModelBrowserRow
-      label={item.kind === "profiles" ? t("modelSelector.profiles") : item.label}
+      label={railLabel}
       labelMuted={item.kind === "provider" && item.status === "error"}
       leadingSlot={leadingSlot}
       trailingSlot={trailingSlot}
@@ -451,11 +494,7 @@ function RailRow({
       activeItemRef={activeItemRef}
       onActiveLayout={onActiveLayout}
       onPress={handlePress}
-      testID={
-        item.kind === "profiles"
-          ? "model-picker-rail-profiles"
-          : `model-provider-${item.providerId}`
-      }
+      testID={railTestID}
     />
   );
 }
@@ -544,9 +583,17 @@ function useListEntries(pane: ModelPickerPane<AgentProfilePickerRow>): ListEntry
         title: t("modelSelector.profiles"),
       });
       entries.push(...pane.profiles.map(toEntry));
-      if (pane.models.length > 0) {
-        entries.push({ kind: "heading", key: "heading:models", title: t("modelSelector.models") });
-      }
+    }
+    if (pane.orchestration.length > 0) {
+      entries.push({
+        kind: "heading",
+        key: "heading:orchestration",
+        title: t("modelSelector.orchestration.title"),
+      });
+      entries.push(...pane.orchestration.map(toEntry));
+    }
+    if (entries.length > 0 && pane.models.length > 0) {
+      entries.push({ kind: "heading", key: "heading:models", title: t("modelSelector.models") });
     }
     entries.push(...pane.models.map(toEntry));
     return entries;
@@ -794,6 +841,15 @@ function ListPaneHeader({
     );
   }
   if (pane.kind === "search" || pane.kind === "noMatches") return null;
+  if (pane.kind === "orchestration") {
+    return (
+      <View style={styles.paneHeader}>
+        <Text style={styles.paneTitle} numberOfLines={1}>
+          {t("modelSelector.orchestration.title")}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.paneHeader}>
       <Text style={styles.paneTitle} numberOfLines={1}>
@@ -905,6 +961,7 @@ export function ModelPickerItemRow({
   actions: ModelPickerActions;
 }) {
   const { onSelect, onApplyProfile, onEditProfiles, onCreateProfile, onEditProfile } = actions;
+  const { onSelectOrchestration, onCreateOrchestration, onEditOrchestration } = actions;
   const { t } = useTranslation();
   const tag = useFoldTag(item.kind === "model" ? item.tag : null);
   const leadingSlot = useMemo(() => {
@@ -920,7 +977,10 @@ export function ModelPickerItemRow({
           />
         );
       case "createProfile":
+      case "createOrchestration":
         return <ThemedPlus size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />;
+      case "orchestrationPreset":
+        return <ThemedSparkles size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />;
       case "fold": {
         const Chevron = item.expanded ? ThemedChevronDown : ThemedChevronRight;
         return <Chevron size={ICON_SIZE.sm} uniProps={foregroundMutedMapping} />;
@@ -941,10 +1001,24 @@ export function ModelPickerItemRow({
       case "createProfile":
         onEditProfiles?.();
         return;
+      case "orchestrationPreset":
+        onSelectOrchestration?.(item.preset.id);
+        return;
+      case "createOrchestration":
+        onCreateOrchestration?.();
+        return;
       case "fold":
         onToggleFold(item);
     }
-  }, [item, onApplyProfile, onEditProfiles, onSelect, onToggleFold]);
+  }, [
+    item,
+    onApplyProfile,
+    onCreateOrchestration,
+    onEditProfiles,
+    onSelect,
+    onSelectOrchestration,
+    onToggleFold,
+  ]);
 
   if (item.kind === "model") {
     return (
@@ -974,6 +1048,31 @@ export function ModelPickerItemRow({
         onFocus={handleFocus}
         leadingSlot={leadingSlot}
         testID={`model-profile-row-${item.profile.id}`}
+      />
+    );
+  }
+  if (item.kind === "orchestrationPreset") {
+    return (
+      <OrchestrationPresetRowView
+        preset={item.preset}
+        active={active}
+        leadingSlot={leadingSlot}
+        onPress={handlePress}
+        onFocus={handleFocus}
+        onEdit={onEditOrchestration}
+      />
+    );
+  }
+  if (item.kind === "createOrchestration") {
+    return (
+      <ModelBrowserRow
+        label={t("modelSelector.orchestration.create")}
+        labelMuted
+        active={active}
+        onPress={handlePress}
+        onFocus={handleFocus}
+        leadingSlot={leadingSlot}
+        testID="model-orchestration-create"
       />
     );
   }
@@ -1009,6 +1108,19 @@ export function ModelPickerItemRow({
 }
 
 const styles = StyleSheet.create((theme) => ({
+  presetRow: {
+    position: "relative",
+  },
+  presetEditGap: {
+    width: 32,
+  },
+  presetEditSlot: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: theme.spacing[2],
+    justifyContent: "center",
+  },
   root: {
     flex: 1,
     minHeight: 0,
@@ -1063,3 +1175,57 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foreground,
   },
 }));
+
+/** A preset row: picking it applies the preset; the pencil opens its editor. */
+function OrchestrationPresetRowView({
+  preset,
+  active,
+  leadingSlot,
+  onPress,
+  onFocus,
+  onEdit,
+}: {
+  preset: OrchestrationPresetRow;
+  active: boolean;
+  leadingSlot: ReactNode;
+  onPress: () => void;
+  onFocus: () => void;
+  onEdit?: (presetId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const handleEdit = useCallback(() => onEdit?.(preset.id), [onEdit, preset.id]);
+  // The row renders a <button> on web, so the edit button sits beside it, over a gap the row
+  // reserves, rather than inside it (same as the model rows' profile action).
+  const trailingSlot = useMemo(
+    () => (onEdit ? <View style={styles.presetEditGap} /> : null),
+    [onEdit],
+  );
+  return (
+    <View style={styles.presetRow}>
+      <ModelBrowserRow
+        label={preset.name}
+        description={preset.summary}
+        selected={preset.selected}
+        selectionIndicator
+        active={active}
+        onPress={onPress}
+        onFocus={onFocus}
+        leadingSlot={leadingSlot}
+        trailingSlot={trailingSlot}
+        testID={`model-orchestration-row-${preset.id}`}
+      />
+      {onEdit ? (
+        <View style={styles.presetEditSlot} pointerEvents="box-none">
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={handleEdit}
+            accessibilityLabel={t("modelSelector.orchestration.edit")}
+            leftIcon={renderOrchestrationPencil}
+            testID={`model-orchestration-edit-${preset.id}`}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}

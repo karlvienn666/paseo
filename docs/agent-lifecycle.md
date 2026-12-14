@@ -262,6 +262,25 @@ Permission requests are notification checkpoints, not the end of that subscripti
 The permission notification includes the normalized request plus the child and request IDs, so the caller can inspect it and respond without fetching agent status.
 A watched child that closes before its finish event also notifies the caller so delegated work cannot disappear silently during archive or workspace teardown.
 
+## Orchestration roles
+
+An orchestration chat runs on an orchestrator model and delegates every step to subagents from its team. Roles live in reserved labels, so agents cannot change them:
+
+| Label                          | Value                                                                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `paseo.orchestration.role`     | `orchestrator`                                                                                                                         | `executor`; empty means off |
+| `paseo.orchestration.team`     | JSON team snapshot: model members `{ provider, model, note? }` and preset members `{ preset: { name, orchestrator, members }, note? }` |
+| `paseo.orchestration.depth`    | `2` on a team-member orchestrator; absent means 1                                                                                      |
+| `paseo.orchestration.executor` | Legacy single executor; read as a one-member team that takes every step                                                                |
+
+The chat carries a snapshot instead of a preset id, so editing a preset never changes running chats, and the daemon needs no config lookup while delegating. Presets live in `daemon.orchestration.presets`; the app turns one into labels when you pick it.
+
+The daemon enforces the team at `create_agent` (`packages/server/src/server/agent/orchestration/executor-policy.ts`): the requested `provider/model` must be a model member, `team/<name>` starts a preset member as a child orchestrator at depth 2, and a third level is refused. The orchestrator decides every handover. A member whose usage reports are at or below the failover threshold, or that hit a usage limit in the last 30 minutes, is refused with the list of members that still have quota; unknown usage counts as available. When an executor hits a usage limit mid-step, `orchestration/executor-quota.ts` archives it and sends its orchestrator a notice to re-delegate, and provider auto-failover skips executors. Only when the whole team is out of quota is the orchestrator told to do the step itself. Delegated agents run in the caller's workspace, in an editable non-planning mode, with `notifyOnFinish`. Executors cannot create agents or workspaces. The orchestrator's "never edit files" rule is instruction-only, because Claude's plan mode is a user-approval flow and Codex has no planning mode.
+
+Briefs go in `systemPrompt` at creation. A running chat switched into orchestration, or onto another team, cannot change its system prompt, so the daemon marks `paseo.orchestration.brief=pending` and puts the brief in front of the next direct prompt once.
+
+Orchestration follows Settings → Agent tools: it needs the master switch and the Orchestration group, because those give agents `create_agent`. When either is off, the app hides the Orchestration rail entry and the daemon refuses to create or switch a chat into orchestration. Clients gate on `server_info.features.orchestrationPresets`.
+
 ## Provider-managed child agents
 
 Some providers can create their own child sessions inside one provider runtime. OMP's task tool reports these with `child_session` events; `AgentManager` imports the live provider handle, stamps `paseo.parent-agent-id`, and surfaces the result as a normal subagent in the parent's subagents track.

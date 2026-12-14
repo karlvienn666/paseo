@@ -242,7 +242,14 @@ function buildSectionBody<TProfile extends NavigableProfileRow>(
       foldOverrides: state.foldOverrides,
     },
   );
-  if (picker.pane.kind === "search" || picker.pane.kind === "noMatches") return null;
+  // The phone page has no orchestration entry yet (001/T11), so that pane never applies here.
+  if (
+    picker.pane.kind === "search" ||
+    picker.pane.kind === "noMatches" ||
+    picker.pane.kind === "orchestration"
+  ) {
+    return null;
+  }
   return picker.pane;
 }
 

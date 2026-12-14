@@ -1,3 +1,4 @@
+import { isOrchestrationEnabled } from "@getpaseo/protocol/orchestration-config";
 import { DiffSession } from "./diff/index.js";
 import { type WorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import type { AgentMessageBehavior, AgentMessageDelivery } from "./agent/agent-messages/index.js";
@@ -4378,7 +4379,12 @@ export class Session {
     try {
       const result = await updateAgentCommand(
         { agentManager: this.agentManager },
-        { agentId, name, labels },
+        {
+          agentId,
+          name,
+          labels,
+          orchestrationEnabled: isOrchestrationEnabled(this.daemonConfigStore.get()),
+        },
       );
 
       if (!result.accepted) {
@@ -5416,6 +5422,7 @@ export class Session {
           paseoHome: this.paseoHome,
           worktreesRoot: this.worktreesRoot,
           providerSnapshotManager: this.providerSnapshotManager,
+          orchestrationEnabled: () => isOrchestrationEnabled(this.daemonConfigStore.get()),
         },
         {
           kind: "session",

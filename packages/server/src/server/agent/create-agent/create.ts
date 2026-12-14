@@ -1,3 +1,4 @@
+import { orchestratorSystemPrompt } from "../orchestration/orchestrator-session.js";
 import type { FinishSubscriptions } from "../finish-subscriptions/index.js";
 import type { AgentPromptSource } from "../agent-messages/index.js";
 import type { Logger } from "pino";
@@ -47,6 +48,8 @@ export interface CreateAgentCommandDependencies {
   createPaseoWorktree?: CreatePaseoWorktreeWorkflowFn;
   // Mints a fresh directory workspace for a cwd and returns its id.
   ensureWorkspaceForCreate?: EnsureWorkspaceForCreate;
+  /** Settings → Agent tools → Orchestration; absent means on. */
+  orchestrationEnabled?: () => boolean;
 }
 
 export type EnsureWorkspaceForCreate = (
@@ -180,6 +183,14 @@ export async function createAgentCommand(
     input.kind === "session"
       ? await resolveSessionCreateAgent(dependencies, input)
       : await resolveMcpCreateAgent(dependencies, input);
+  const orchestratorPrompt = orchestratorSystemPrompt({
+    labels: resolved.createOptions.labels,
+    systemPrompt: resolved.config.systemPrompt,
+    enabled: dependencies.orchestrationEnabled?.(),
+  });
+  if (orchestratorPrompt !== undefined) {
+    resolved.config = { ...resolved.config, systemPrompt: orchestratorPrompt };
+  }
 
   const snapshot = await dependencies.agentManager.createAgent(
     resolved.config,

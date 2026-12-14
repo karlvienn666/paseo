@@ -4,7 +4,10 @@ import type {
   ProviderSelectorProvider,
 } from "@/provider-selection/provider-selection";
 import {
+  MODEL_PICKER_CREATE_ORCHESTRATION_KEY,
+  MODEL_PICKER_ORCHESTRATION_RAIL_KEY,
   MODEL_PICKER_PROFILES_RAIL_KEY,
+  orchestrationPresetItemKey,
   createModelPickerState,
   projectModelPicker,
   reduceModelPicker,
@@ -628,5 +631,68 @@ describe("model picker keyboard", () => {
     const { state } = open(pickerInput);
     expect(press(pickerInput, state, "Enter", { focusedControlOwnsEnter: true })).toBeNull();
     expect(press(pickerInput, state, "ArrowDown", { metaKey: true })).toBeNull();
+  });
+});
+
+describe("orchestration in the model picker", () => {
+  const presets = [
+    { id: "p1", name: "Full-stack team", summary: "Opus → Sol, Neon", selected: false },
+    { id: "p2", name: "Frontend team", summary: "Opus → Neon", selected: true },
+  ];
+
+  it("puts Orchestration in the rail between Profiles and the providers", () => {
+    const { projection } = open(input({ orchestration: presets }));
+    expect(projection.rail.slice(0, 3).map((item) => item.key)).toEqual([
+      MODEL_PICKER_PROFILES_RAIL_KEY,
+      MODEL_PICKER_ORCHESTRATION_RAIL_KEY,
+      "claude",
+    ]);
+  });
+
+  it("shows no Orchestration entry when the host doesn't offer it", () => {
+    for (const orchestration of [undefined, null]) {
+      const { projection } = open(input({ orchestration }));
+      expect(projection.rail.some((item) => item.kind === "orchestration")).toBe(false);
+    }
+  });
+
+  it("keeps the rail for a single provider so Orchestration stays reachable", () => {
+    expect(resolveModelPickerLayout(input({ providers: [claude], orchestration: [] }))).toBe(
+      "twoPane",
+    );
+  });
+
+  it("opens on Orchestration with the chat's preset active when the chat runs one", () => {
+    const { projection } = open(input({ orchestration: presets }));
+    expect(projection.railKey).toBe(MODEL_PICKER_ORCHESTRATION_RAIL_KEY);
+    expect(keys(projection.pane.items)).toEqual([
+      orchestrationPresetItemKey("p1"),
+      orchestrationPresetItemKey("p2"),
+      MODEL_PICKER_CREATE_ORCHESTRATION_KEY,
+    ]);
+    expect(projection.activeKey).toBe(orchestrationPresetItemKey("p2"));
+  });
+
+  it("picks a preset or starts a new one with Enter", () => {
+    const pickerInput = input({ orchestration: presets });
+    const { state } = open(pickerInput);
+    expect(press(pickerInput, state, "Enter")).toEqual({
+      kind: "selectOrchestration",
+      presetId: "p2",
+    });
+    const onCreate = { ...state, activeKey: MODEL_PICKER_CREATE_ORCHESTRATION_KEY };
+    expect(press(pickerInput, onCreate, "Enter")).toEqual({ kind: "createOrchestration" });
+  });
+
+  it("finds presets by name in search", () => {
+    const pickerInput = input({ orchestration: presets });
+    const state = reduceModelPicker(createModelPickerState(pickerInput), {
+      kind: "query",
+      query: "frontend",
+    });
+    const projection = projectModelPicker(pickerInput, state);
+    expect(projection.pane.kind).toBe("search");
+    expect(keys(projection.pane.items)).toContain(orchestrationPresetItemKey("p2"));
+    expect(keys(projection.pane.items)).not.toContain(orchestrationPresetItemKey("p1"));
   });
 });
