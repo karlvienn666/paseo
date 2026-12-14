@@ -58,6 +58,7 @@ interface SupportedMutableConfigPatch {
   terminalProfiles?: MutableDaemonConfig["terminalProfiles"];
   agentProfiles?: MutableDaemonConfig["agentProfiles"];
   failover?: MutableDaemonConfig["failover"];
+  orchestration?: MutableDaemonConfig["orchestration"];
   skills?: MutableDaemonConfig["skills"];
   pluginsEnabled?: boolean;
   plugins?: MutableDaemonConfig["plugins"];
@@ -321,6 +322,7 @@ const RELOADABLE_PATHS = [
   "daemon.terminalProfiles",
   "daemon.agentProfiles",
   "daemon.failover",
+  "daemon.orchestration",
   "app.baseUrl",
   "agents.idleRuntimeCleanup",
   "agents.resumeOnStartup",
@@ -355,6 +357,7 @@ const PERSISTED_TO_MUTABLE_PATH = new Map<string, string>([
   ["daemon.terminalProfiles", "terminalProfiles"],
   ["daemon.agentProfiles", "agentProfiles"],
   ["daemon.failover", "failover"],
+  ["daemon.orchestration", "orchestration"],
   ["app.baseUrl", "app.baseUrl"],
   ["agents.idleRuntimeCleanup", "idleRuntimeCleanup"],
   ["agents.resumeOnStartup", "resumeOnStartup"],
@@ -554,6 +557,7 @@ function pickSupportedPatchFields(patch: MutableDaemonConfigPatch): SupportedMut
     ...(patch.terminalProfiles !== undefined ? { terminalProfiles: patch.terminalProfiles } : {}),
     ...(patch.agentProfiles !== undefined ? { agentProfiles: patch.agentProfiles } : {}),
     ...(patch.failover !== undefined ? { failover: patch.failover } : {}),
+    ...(patch.orchestration !== undefined ? { orchestration: patch.orchestration } : {}),
     ...(patch.pluginsEnabled !== undefined ? { pluginsEnabled: patch.pluginsEnabled } : {}),
     ...(patch.plugins !== undefined ? { plugins: patch.plugins } : {}),
     ...(patch.features !== undefined ? { features: patch.features } : {}),
@@ -1244,6 +1248,12 @@ function mergeMutableDaemonPatch(
     next.failover = {
       ...next.failover,
       ...patch.failover,
+    };
+  }
+  if (patch.orchestration !== undefined) {
+    next.orchestration = {
+      ...next.orchestration,
+      ...patch.orchestration,
     };
   }
   return Object.keys(next).length > 0 ? next : undefined;

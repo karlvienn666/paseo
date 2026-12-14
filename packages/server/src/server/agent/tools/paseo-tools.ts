@@ -112,6 +112,26 @@ import {
 import { sendPromptToAgent, waitForAgentRunStartWithTimeout } from "../agent-prompt.js";
 import { respondToAgentPermission } from "../permission-response.js";
 import {
+  getOrchestrationRole,
+  getTeamFromLabels,
+  isTeamPresetMember,
+  type TeamModelMember,
+} from "@getpaseo/protocol/agent-labels";
+import { isOrchestrationEnabled } from "@getpaseo/protocol/orchestration-config";
+import {
+  DEFAULT_MIN_REMAINING_PCT,
+  summarizeCandidateUsage,
+} from "../failover/candidate-ranker.js";
+import {
+  buildOrchestrationCreate,
+  type OrchestrationCreateRequest,
+  type OrchestrationCreateResolution,
+  OrchestrationPolicyError,
+  orchestrationTargetProvider,
+  resolveOrchestrationTarget,
+} from "../orchestration/executor-policy.js";
+import { isModelRecentlyExhausted } from "../orchestration/executor-quota.js";
+import {
   archiveAgentCommand,
   cancelAgentRunCommand,
   closeAgentCommand,
@@ -1083,6 +1103,118 @@ function createToolCatalog(
       : new Date(Date.now() + parseDurationString(expiresIn)).toISOString();
   };
 
+  // Orchestration (see ../orchestration/executor-policy.ts): an orchestrator's create_agent
+  // always yields a member of its team, in its own workspace.
+  async function resolveCallerOrchestration(
+    requested: OrchestrationCreateRequest & { cwd: string | undefined },
+  ): Promise<OrchestrationCreateResolution> {
+    const callerAgent = resolveCallerAgent();
+    const callerLabels = callerAgent?.labels;
+    if (!callerAgent || getOrchestrationRole(callerLabels) === null) return { kind: "normal" };
+    const config = options.daemonConfigStore?.get();
+    if (config && getOrchestrationRole(callerLabels) === "orchestrator") {
+      if (!isOrchestrationEnabled(config)) {
+        throw new PaseoToolInputError(
+          "Orchestration is turned off on this host (Settings → Agent tools → Orchestration). Tell the user.",
+        );
+      }
+    }
+    try {
+      const target = resolveOrchestrationTarget({
+        callerLabels,
+        requestedProvider: requested.provider,
+        isAvailable: await loadTeamAvailability(callerLabels),
+      });
+      if (target.kind === "normal") return target;
+      const modes = await providerSnapshotManager
+        .listModes({
+          provider: orchestrationTargetProvider(target),
+          cwd: requested.cwd ?? callerAgent.cwd,
+          wait: true,
+        })
+        .catch(() => []);
+      return buildOrchestrationCreate({
+        target,
+        callerWorkspaceId: callerAgent.workspaceId,
+        requested,
+        modes,
+      });
+    } catch (error) {
+      if (error instanceof OrchestrationPolicyError) throw new PaseoToolInputError(error.message);
+      throw error;
+    }
+  }
+
+  // Quota per model member: a usage limit an executor just hit, plus the usage reports failover
+  // ranks with. Unknown counts as available, so a missing usage source never blocks delegation.
+  async function loadTeamAvailability(
+    callerLabels: Record<string, string> | undefined,
+  ): Promise<(member: TeamModelMember) => boolean> {
+    const checksQuota = options.daemonConfigStore?.get().orchestration?.quotaFallback !== false;
+    if (!checksQuota) return () => true;
+    const models = (getTeamFromLabels(callerLabels)?.members ?? []).filter(
+      (member): member is TeamModelMember => !isTeamPresetMember(member),
+    );
+    const outOfQuota = new Set<string>();
+    for (const member of models) {
+      if (isModelRecentlyExhausted(member)) outOfQuota.add(`${member.provider}/${member.model}`);
+    }
+    const reports = options.resolveTargetUsageReports
+      ? await options
+          .resolveTargetUsageReports(models.map(({ provider, model }) => ({ provider, model })))
+          .catch(() => null)
+      : null;
+    models.forEach((member, index) => {
+      const summary = summarizeCandidateUsage(reports?.[index]);
+      const exhausted =
+        summary.usageStatus === "unavailable" ||
+        (summary.remainingPct !== null && summary.remainingPct <= DEFAULT_MIN_REMAINING_PCT);
+      if (exhausted) outOfQuota.add(`${member.provider}/${member.model}`);
+    });
+    return (member) => !outOfQuota.has(`${member.provider}/${member.model}`);
+  }
+
+  function assertOrchestratorStaysInWorkspace(args: unknown): void {
+    if (!callerAgentId) return;
+    const caller = agentManager.getAgent(callerAgentId);
+    if (getOrchestrationRole(caller?.labels) !== "orchestrator") return;
+    const workspaceId = (args as { workspaceId?: unknown } | null)?.workspaceId;
+    if (typeof workspaceId === "string" && workspaceId !== caller?.workspaceId) {
+      throw new PaseoToolInputError(
+        "Executors run in your workspace. Omit workspaceId when delegating a step.",
+      );
+    }
+  }
+
+  function applyOrchestrationSettings<T extends object>(
+    requested: T,
+    orchestration: OrchestrationCreateResolution,
+  ): T & {
+    modeId?: string;
+    thinkingOptionId?: string;
+    systemPrompt?: string;
+    features?: undefined;
+  } {
+    if (orchestration.kind === "normal") return requested;
+    return {
+      ...requested,
+      modeId: orchestration.modeId,
+      thinkingOptionId: orchestration.thinkingOptionId,
+      systemPrompt: orchestration.systemPrompt,
+      // Another provider's options don't apply to the delegated agent's provider.
+      features: undefined,
+    };
+  }
+
+  function assertCallerMayCreateWorkspace(): void {
+    if (!callerAgentId) return;
+    if (getOrchestrationRole(agentManager.getAgent(callerAgentId)?.labels) !== null) {
+      throw new PaseoToolInputError(
+        "Orchestration agents work in the chat's workspace and cannot create workspaces.",
+      );
+    }
+  }
+
   const resolveCallerAgent = () => {
     if (!callerAgentId) {
       return null;
@@ -1742,6 +1874,7 @@ function createToolCatalog(
       forge,
       metadata,
     }) => {
+      assertCallerMayCreateWorkspace();
       const initialMetadata =
         metadata !== undefined
           ? applyRecordPatch<JsonValue>({}, validateWorkspaceMetadataPatch(metadata))
@@ -2127,15 +2260,29 @@ function createToolCatalog(
       },
     },
     async (args: unknown) => {
+      assertOrchestratorStaysInWorkspace(args);
       const resolvedArgs = await resolveCreateAgentToolArgs(args);
       const { parsedArgs } = resolvedArgs;
-      const settings = parsedArgs.settings ?? {};
+      const requestedSettings = parsedArgs.settings ?? {};
       const detached = resolvedArgs.detached;
-      const subscribe =
-        resolvedArgs.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
-      const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
-      const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       callerPolicy.assertMutableLabels(parsedArgs.labels);
+      const orchestration = await resolveCallerOrchestration({
+        provider: parsedArgs.provider,
+        cwd: resolvedArgs.cwd,
+        modeId: requestedSettings.modeId,
+        thinkingOptionId: requestedSettings.thinkingOptionId,
+        systemPrompt: requestedSettings.systemPrompt,
+      });
+      // An executor, or a team member that is itself an orchestration (nested).
+      const isExecutor = orchestration.kind !== "normal";
+      const providerModel = isExecutor ? orchestration.provider : parsedArgs.provider;
+      const settings = applyOrchestrationSettings(requestedSettings, orchestration);
+      const requestedSubscribe =
+        resolvedArgs.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
+      // The orchestrator tracks every executor it deploys.
+      const subscribe = isExecutor || requestedSubscribe;
+      const selectedProvider = resolveRequiredProviderModel(providerModel).provider;
+      const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       const { snapshot } = await createAgentCommand(
         {
           agentManager,
@@ -2153,7 +2300,7 @@ function createToolCatalog(
         },
         {
           kind: "mcp",
-          provider: parsedArgs.provider,
+          provider: providerModel,
           title: parsedArgs.title,
           initialPrompt: parsedArgs.initialPrompt,
           config: createConfig,
@@ -2163,6 +2310,7 @@ function createToolCatalog(
           providerOptions: settings.features,
           labels: {
             ...parsedArgs.labels,
+            ...(isExecutor ? orchestration.labels : {}),
             ...(callerAgentId && !detached && options.serverId
               ? { "paseo.parent-server-id": options.serverId }
               : {}),

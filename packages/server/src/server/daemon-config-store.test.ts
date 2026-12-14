@@ -260,6 +260,36 @@ describe("DaemonConfigStore", () => {
     expect(store.get().relay?.requireProtectedSecurity).toBe(true);
   });
 
+  test("patch persists orchestration defaults and patches one role without dropping the other", async () => {
+    const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-daemon-config-store-"));
+    tempDirs.push(paseoHome);
+    const store = new DaemonConfigStore(paseoHome, {
+      relay: { enabled: false },
+      mcp: { injectIntoAgents: false },
+      browserTools: { enabled: false },
+      providers: {},
+      metadataGeneration: { providers: [] },
+      autoArchiveAfterMerge: false,
+      enableTerminalAgentHooks: false,
+      appendSystemPrompt: "",
+    });
+
+    await store.patch({
+      orchestration: {
+        orchestrator: { provider: "claude", model: "claude-opus-5", thinkingOptionId: "high" },
+        executor: { provider: "codex", model: "gpt-5.4-mini" },
+      },
+    });
+    await store.patch({ orchestration: { executor: { provider: "opencode", model: "m" } } });
+
+    const expected = {
+      orchestrator: { provider: "claude", model: "claude-opus-5", thinkingOptionId: "high" },
+      executor: { provider: "opencode", model: "m" },
+    };
+    expect(loadPersistedConfig(paseoHome).daemon?.orchestration).toEqual(expected);
+    expect(store.get().orchestration).toEqual(expected);
+  });
+
   test("patch round-trips agent profiles through the strictly-parsed persisted config", async () => {
     const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-daemon-config-store-"));
     tempDirs.push(paseoHome);

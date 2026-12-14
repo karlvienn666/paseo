@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
 import {
@@ -71,6 +80,12 @@ import {
 import { readMeasuredWidth } from "@/hooks/use-container-width";
 import { useToast } from "@/contexts/toast-context";
 import { toErrorMessage } from "@/utils/error-messages";
+import type { OrchestrationPickerControl } from "@/orchestration/use-orchestration-control";
+import { OrchestrationPresetEditor } from "@/orchestration/preset-editor";
+import {
+  useDraftOrchestrationControl,
+  useLiveOrchestrationControl,
+} from "@/orchestration/use-orchestration-control";
 import { showProviderNoticeToast } from "@/utils/provider-notice-toast";
 import {
   useAgentControlCommandCenterActions,
@@ -156,6 +171,7 @@ interface ControlledAgentControlsProps {
   modeControl?: AgentModeControlValue | null;
   modelSelectorServerId?: string | null;
   isCompactLayout?: boolean;
+  orchestration?: OrchestrationPickerControl;
 }
 
 export interface DraftAgentControlsProps {
@@ -383,6 +399,7 @@ type AgentControlsSlice = {
   controls: AgentOptionControl[] | undefined;
   runtimeThinkingOptionId: string | null;
   thinkingOptionId: string | null | undefined;
+  labels: Record<string, string> | undefined;
 } | null;
 
 function selectAgentControlsSlice(
@@ -403,6 +420,7 @@ function selectAgentControlsSlice(
     controls: currentAgent.controls,
     runtimeThinkingOptionId: currentAgent.runtimeInfo?.thinkingOptionId ?? null,
     thinkingOptionId: currentAgent.thinkingOptionId,
+    labels: currentAgent.labels,
   };
 }
 
@@ -489,6 +507,7 @@ function ControlledAgentControls({
   modeControl,
   modelSelectorServerId = null,
   isCompactLayout,
+  orchestration,
 }: ControlledAgentControlsProps) {
   const { t } = useTranslation();
   const isCompactFormFactor = useIsCompactFormFactor();
@@ -659,6 +678,8 @@ function ControlledAgentControls({
 
   const handleDesktopModelSelect = useCallback(
     (nextProviderId: string, modelId: string) => {
+      // Picking a plain model turns an orchestration chat back into a normal one.
+      if (orchestration?.current) orchestration.onTurnOff();
       pickDesktopModel({
         nextProviderId,
         modelId,
@@ -667,7 +688,7 @@ function ControlledAgentControls({
         onSelectProviderAndModel,
       });
     },
-    [onSelectModel, onSelectProviderAndModel, provider],
+    [onSelectModel, onSelectProviderAndModel, orchestration, provider],
   );
 
   const handleOpenSheet = useCallback((sheet: Exclude<ActiveSheet, null>) => {
@@ -679,6 +700,11 @@ function ControlledAgentControls({
     setActiveSheet(null);
     if (!presentation.foldControls) onDropdownClose?.();
   }, [onDropdownClose, presentation.foldControls]);
+
+  const orchestrationEditorRef = useRef<{ open: (presetId: string | null) => void }>(null);
+  const handleOpenOrchestrationEditor = useCallback((presetId: string | null) => {
+    orchestrationEditorRef.current?.open(presetId);
+  }, []);
 
   const handleSheetModelSelect = useCallback(
     (nextProviderId: string, modelId: string) => {
@@ -726,6 +752,8 @@ function ControlledAgentControls({
             modelSelectorProviders={effectiveModelSelectorProviders}
             openSelector={openSelector}
             handleDesktopModelSelect={handleDesktopModelSelect}
+            orchestration={orchestration}
+            onOpenOrchestrationEditor={handleOpenOrchestrationEditor}
             handleToolbarOpenChange={handleToolbarOpenChange}
             handleSheetOpenChange={setOpenSelector}
             modeControl={modeControl}
@@ -775,9 +803,45 @@ function ControlledAgentControls({
           />
         ) : null}
       </View>
+      <OrchestrationEditorHost
+        ref={orchestrationEditorRef}
+        control={orchestration}
+        providers={effectiveModelSelectorProviders}
+        serverId={modelSelectorServerId}
+        isLoading={isModelLoading}
+      />
     </ComposerControlLayoutProvider>
   );
 }
+
+/** Owns the preset editor so the picker can open it after its popover closes. */
+const OrchestrationEditorHost = forwardRef<
+  { open: (presetId: string | null) => void },
+  {
+    control: OrchestrationPickerControl | undefined;
+    providers: ProviderSelectorProvider[] | undefined;
+    serverId: string | null;
+    isLoading: boolean;
+  }
+>(function OrchestrationEditorHost({ control, providers, serverId, isLoading }, ref) {
+  // undefined: closed; null: a new preset; string: the preset being edited.
+  const [editing, setEditing] = useState<string | null | undefined>(undefined);
+  useImperativeHandle(ref, () => ({ open: setEditing }), []);
+  const close = useCallback(() => setEditing(undefined), []);
+  if (editing === undefined || !control) return null;
+  return (
+    <OrchestrationPresetEditor
+      preset={control.presets.find((preset) => preset.id === editing) ?? null}
+      presets={control.presets}
+      providers={providers ?? []}
+      serverId={serverId}
+      isLoading={isLoading}
+      onSave={control.onSavePreset}
+      onDelete={control.onDeletePreset}
+      onClose={close}
+    />
+  );
+});
 
 interface AgentControlsContentProps {
   provider: string;
@@ -807,6 +871,8 @@ interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
   openSelector: string | null;
   handleSheetOpenChange: (id: string | null) => void;
   handleDesktopModelSelect: (providerId: string, modelId: string) => void;
+  orchestration?: OrchestrationPickerControl;
+  onOpenOrchestrationEditor?: (presetId: string | null) => void;
   handleToolbarOpenChange: (id: string | null) => void;
   presentation: ComposerControlPresentation;
   hasPluginItems: boolean;
@@ -850,6 +916,8 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
     handleOpenSheet,
     handleCloseSheet,
     modelSelectorServerId,
+    orchestration,
+    onOpenOrchestrationEditor,
   } = props;
   const { action: toggleAction, keys: modelKeys } = useModelPickerShortcut(disabled);
   const modelTooltipLabel = t(getAgentControlHintKey("model"));
@@ -891,6 +959,8 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
             serverId={modelSelectorServerId}
             desktopPlacement="top-start"
             toolbar={modelToolbar}
+            orchestration={orchestration}
+            onOpenOrchestrationEditor={onOpenOrchestrationEditor}
           />
         </View>
       ) : null}
@@ -1658,6 +1728,19 @@ export const AgentControls = memo(function AgentControls({
     [refreshSnapshot],
   );
 
+  const handleOrchestrationError = useCallback(
+    (error: unknown) => toast.error(toErrorMessage(error)),
+    [toast],
+  );
+  const liveOrchestration = useLiveOrchestrationControl({
+    serverId,
+    agentId,
+    client,
+    labels: agent?.labels,
+    selectProviderAndModel: handleSelectProviderAndModel,
+    onError: handleOrchestrationError,
+  });
+
   if (!agent) {
     return null;
   }
@@ -1700,6 +1783,7 @@ export const AgentControls = memo(function AgentControls({
             modeControl={modeControl}
             modelSelectorServerId={serverId}
             isCompactLayout={isCompactLayout}
+            orchestration={liveOrchestration}
           />
         </>
       ) : null}
@@ -1742,6 +1826,11 @@ export function DraftAgentControls({
   metadata,
   onSetMetadata,
 }: DraftAgentControlsProps & { draftId: string; serverId: string; showToolbar: boolean }) {
+  const draftOrchestration = useDraftOrchestrationControl({
+    serverId,
+    draftId,
+    selectProviderAndModel: onSelectProviderAndModel,
+  });
   const mappedThinkingOptions = useMemo<AgentControlOption[]>(() => {
     return toThinkingControlOptions(thinkingOptions);
   }, [thinkingOptions]);
@@ -1925,6 +2014,7 @@ export function DraftAgentControls({
               modeControl={modeControl}
               modelSelectorServerId={modelSelectorServerId}
               isCompactLayout={isCompactLayout}
+              orchestration={draftOrchestration}
             />
           </>
         ) : null}

@@ -1,3 +1,4 @@
+import { startExecutorQuotaWatcher } from "./agent/orchestration/executor-quota.js";
 import { LRUCache } from "lru-cache";
 import {
   FrameTransport,
@@ -113,6 +114,9 @@ import { WorkspaceArchiveOperations } from "./workspace-archive-operations.js";
 import type { WorkspaceArchiveFactory } from "./workspace-archive/index.js";
 import { ProjectIconStore } from "../utils/project-custom-icon.js";
 import { ProviderFailoverService } from "./agent/failover/index.js";
+import type { AvailableProviderInfo } from "./agent/failover/candidate-ranker.js";
+import type { FailoverUsageResolver } from "./agent/failover/failover-service.js";
+import type { ProviderSnapshotEntry } from "./agent/agent-sdk-types.js";
 
 function resolveWorkspaceArchiveOperations(
   operations: WorkspaceArchiveOperations | undefined,
@@ -852,6 +856,39 @@ export class VoiceAssistantWebSocketServer {
   private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
   private readonly providerSnapshotManager: ProviderSnapshotManager;
   private readonly providerFailoverService: ProviderFailoverService;
+  private stopExecutorQuotaWatcher: (() => void) | null = null;
+
+  private createProviderFailoverService(): ProviderFailoverService {
+    return new ProviderFailoverService({
+      agentManager: this.agentManager,
+      agentStorage: this.agentStorage,
+      daemonConfigStore: this.daemonConfigStore,
+      providerCatalog: {
+        listAvailableProviders: (cwd) =>
+          this.providerSnapshotManager
+            .getSnapshot(cwd)
+            .records.map(({ entry }) => toFailoverProviderInfo(entry)),
+      },
+      usageResolver: this.createFailoverUsageResolver(),
+      logger: this.logger,
+    });
+  }
+
+  private createFailoverUsageResolver(): FailoverUsageResolver | undefined {
+    const resolveReports = this.pluginRuntime?.resolveTargetUsageReports?.bind(this.pluginRuntime);
+    if (!resolveReports) return undefined;
+    return {
+      resolveTargetUsageReports: async (targets) => {
+        if (this.daemonConfigStore.get().usage?.enabled === false) {
+          return targets.map(() => []);
+        }
+        const scopes = targets.map((target) =>
+          this.providerSnapshotManager.resolveTargetUsageScope(target).catch(() => null),
+        );
+        return resolveReports(scopes, { maxWaitMs: 1200 });
+      },
+    };
+  }
   private onLifecycleIntent!: ((intent: SessionLifecycleIntent) => void) | null;
   private onBranchChanged!:
     | ((workspaceId: string, oldBranch: string | null, newBranch: string | null) => void)
@@ -1190,41 +1227,13 @@ export class VoiceAssistantWebSocketServer {
     });
 
     this.wss = this.createWebSocketServer(server, wsConfig, auth);
-    this.providerFailoverService = new ProviderFailoverService({
+    this.providerFailoverService = this.createProviderFailoverService();
+    this.providerFailoverService.start();
+    this.stopExecutorQuotaWatcher = startExecutorQuotaWatcher({
       agentManager: this.agentManager,
-      agentStorage: this.agentStorage,
-      daemonConfigStore: this.daemonConfigStore,
-      providerCatalog: {
-        listAvailableProviders: (cwd) => {
-          const snapshot = this.providerSnapshotManager.getSnapshot(cwd);
-          return snapshot.records.map(({ entry }) => {
-            const defaultModel =
-              entry.models?.find((m) => m.isDefault)?.id ?? entry.models?.[0]?.id;
-            return {
-              provider: entry.provider,
-              label: entry.label ?? entry.provider,
-              available: entry.enabled !== false && entry.status === "ready",
-              ...(defaultModel ? { defaultModel } : {}),
-            };
-          });
-        },
-      },
-      usageResolver: this.pluginRuntime?.resolveTargetUsageReports
-        ? {
-            resolveTargetUsageReports: async (targets) => {
-              if (this.daemonConfigStore.get().usage?.enabled === false) {
-                return targets.map(() => []);
-              }
-              const scopes = targets.map((target) =>
-                this.providerSnapshotManager.resolveTargetUsageScope(target).catch(() => null),
-              );
-              return this.pluginRuntime!.resolveTargetUsageReports!(scopes, { maxWaitMs: 1200 });
-            },
-          }
-        : undefined,
+      agentMessages: () => this.agentMessages,
       logger: this.logger,
     });
-    this.providerFailoverService.start();
     this.startRuntimeMetricsInterval();
     this.startApplicationSocketLeaseInterval();
 
@@ -1608,6 +1617,8 @@ export class VoiceAssistantWebSocketServer {
     this.unsubscribeDaemonConfigChange?.();
     this.unsubscribeDaemonConfigChange = null;
     this.providerFailoverService.stop();
+    this.stopExecutorQuotaWatcher?.();
+    this.stopExecutorQuotaWatcher = null;
     this.unsubscribePasswordChange?.();
     this.unsubscribePasswordChange = null;
     this.unsubscribeTerminalActivity?.();
@@ -2939,6 +2950,10 @@ export class VoiceAssistantWebSocketServer {
         unarchiveAgent: true,
         // COMPAT(providerSubagentArchive): added in v0.23.0, remove gate after 2027-06-16.
         providerSubagentArchive: true,
+        // COMPAT(orchestration): added in v0.21.2, remove gate after 2027-06-14.
+        orchestration: true,
+        // COMPAT(orchestrationPresets): added in v0.21.2, remove gate after 2027-06-14.
+        orchestrationPresets: true,
       },
     };
   }
@@ -4608,4 +4623,16 @@ function extractRequestInfoFromUnknownWsInbound(
   }
 
   return null;
+}
+
+/** A provider snapshot entry as the failover ranker sees it. */
+function toFailoverProviderInfo(entry: ProviderSnapshotEntry): AvailableProviderInfo {
+  const info: AvailableProviderInfo = {
+    provider: entry.provider,
+    label: entry.label ?? entry.provider,
+    available: entry.enabled !== false && entry.status === "ready",
+  };
+  const defaultModel = entry.models?.find((model) => model.isDefault)?.id ?? entry.models?.[0]?.id;
+  if (defaultModel) info.defaultModel = defaultModel;
+  return info;
 }

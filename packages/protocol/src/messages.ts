@@ -100,6 +100,18 @@ export {
   type FailoverTarget,
   type FailoverTrigger,
 } from "./failover-config.js";
+import { OrchestrationConfigSchema } from "./orchestration-config.js";
+export {
+  isOrchestrationEnabled,
+  OrchestrationConfigSchema,
+  OrchestrationPresetMemberSchema,
+  OrchestrationPresetSchema,
+  OrchestrationTargetSchema,
+  type OrchestrationConfig,
+  type OrchestrationPreset,
+  type OrchestrationPresetMember,
+  type OrchestrationTarget,
+} from "./orchestration-config.js";
 import { PluginIdSchema, PluginRequirementsSchema, PluginSourceSchema } from "./plugin-config.js";
 export {
   PluginIdSchema,
@@ -374,6 +386,8 @@ export const MutableDaemonConfigSchema = z
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     failover: FailoverConfigSchema.optional(),
+    // COMPAT(orchestration): added in v0.21.2, optional while older daemons omit it.
+    orchestration: OrchestrationConfigSchema.optional(),
     skills: z.object({ selection: AgentSkillSelectionSchema.optional() }).optional(),
     pluginsEnabled: z.boolean().optional(),
     plugins: z.record(PluginIdSchema, PluginSourceSchema).optional(),
@@ -407,6 +421,8 @@ export const MutableDaemonConfigPatchSchema = z
     terminalProfiles: z.array(TerminalProfileSchema).optional(),
     agentProfiles: z.array(AgentProfileSchema).optional(),
     failover: FailoverConfigSchema.optional(),
+    // COMPAT(orchestration): added in v0.21.2, optional while older daemons omit it.
+    orchestration: OrchestrationConfigSchema.optional(),
     pluginsEnabled: z.boolean().optional(),
     plugins: z.record(PluginIdSchema, PluginSourceSchema).optional(),
     features: SpeechSettingsPatchSchema.optional(),
@@ -4884,6 +4900,11 @@ export const ServerInfoStatusPayloadSchema = z
         // Older hosts strip `role: "image"` from `uploaded_file` attachments and render them
         // as plain file-path text instead of vision blocks.
         uploadedImageAttachments: z.boolean().optional(),
+        // COMPAT(orchestration): added in v0.21.2, remove gate after 2027-06-14.
+        // Hosts without it ignore orchestration labels and the orchestration config.
+        orchestration: z.boolean().optional(),
+        // COMPAT(orchestrationPresets): added in v0.21.2, remove gate after 2027-06-14.
+        orchestrationPresets: z.boolean().optional(),
       })
       .optional(),
   })

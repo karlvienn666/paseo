@@ -12,6 +12,8 @@ import {
   type SheetKeyboard,
 } from "@/components/adaptive-modal-sheet";
 import { ModelProviderGlyph, useSelectedModelLabels } from "@/components/model-browser";
+import { useOrchestrationPicker } from "@/orchestration/picker-support";
+import type { OrchestrationPickerControl } from "@/orchestration/use-orchestration-control";
 import { DesktopModelPicker, type ModelPickerActions } from "@/components/model-browser-panes";
 import {
   getSheetSearchFooterStyle,
@@ -67,6 +69,10 @@ interface CombinedModelSelectorProps {
   disabled?: boolean;
   serverId?: string | null;
   desktopPlacement?: ComboboxProps["desktopPlacement"];
+  /** Offers Orchestration presets in the rail; absent when the host doesn't offer orchestration. */
+  orchestration?: OrchestrationPickerControl;
+  /** Opens the preset editor (`null` for a new preset). */
+  onOpenOrchestrationEditor?: (presetId: string | null) => void;
   /**
    * Render the custom trigger as a full-width form field: the outer Pressable
    * becomes a transparent passthrough that stretches its child edge-to-edge and
@@ -115,10 +121,41 @@ function DesktopCombinedModelSelector({
   desktopPlacement,
   triggerFill = false,
   toolbar,
+  orchestration,
+  onOpenOrchestrationEditor,
 }: CombinedModelSelectorProps) {
   const anchorRef = useRef<View>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const labels = useSelectedModelLabels({ providers, selectedProvider, selectedModel, isLoading });
+  const modelLabels = useSelectedModelLabels({
+    providers,
+    selectedProvider,
+    selectedModel,
+    isLoading,
+  });
+  const { rows: orchestrationRows, labels } = useOrchestrationPicker({
+    control: orchestration,
+    providers,
+    modelLabels,
+  });
+  const orchestrationActions = useMemo(() => {
+    if (!orchestration) return {};
+    const closeThen = (run: () => void) => () => {
+      setIsOpen(false);
+      onClose?.();
+      run();
+    };
+    return {
+      onSelectOrchestration: (presetId: string) =>
+        closeThen(() => orchestration.onSelectPreset(presetId))(),
+      ...(onOpenOrchestrationEditor
+        ? {
+            onCreateOrchestration: closeThen(() => onOpenOrchestrationEditor(null)),
+            onEditOrchestration: (presetId: string) =>
+              closeThen(() => onOpenOrchestrationEditor(presetId))(),
+          }
+        : {}),
+    };
+  }, [onClose, onOpenOrchestrationEditor, orchestration]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -181,6 +218,8 @@ function DesktopCombinedModelSelector({
         onRetryProvider={onRetryProvider}
         isRetryingProvider={isRetryingProvider}
         toggleActionId={toggleAction?.id}
+        orchestration={orchestrationRows}
+        {...orchestrationActions}
       />
     </>
   );

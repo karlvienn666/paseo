@@ -22,6 +22,7 @@ import {
 } from "./private-files.js";
 import { AgentProfileSchema, AgentSkillSelectionSchema } from "@getpaseo/protocol/agent-profile";
 import { FailoverConfigSchema } from "@getpaseo/protocol/failover-config";
+import { OrchestrationConfigSchema } from "@getpaseo/protocol/orchestration-config";
 import { DirectoryPluginSourceSchema, PluginIdSchema } from "@getpaseo/protocol/plugin-config";
 import { TerminalProfileSchema } from "@getpaseo/protocol/terminal-profile";
 import { DaemonPermissionSchema } from "@getpaseo/protocol/daemon-permissions";
@@ -388,6 +389,7 @@ export const PersistedConfigSchema = z
         terminalProfiles: z.array(TerminalProfileSchema).optional(),
         agentProfiles: z.array(AgentProfileSchema).optional(),
         failover: FailoverConfigSchema.optional(),
+        orchestration: OrchestrationConfigSchema.optional(),
         cors: z
           .object({
             allowedOrigins: z.array(z.string()).optional(),

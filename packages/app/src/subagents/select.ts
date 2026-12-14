@@ -1,5 +1,6 @@
+import { i18n } from "@/i18n/i18next";
 import type { AgentAddress } from "@getpaseo/protocol/addresses";
-import { getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
+import { getOrchestrationRole, getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
 import { useEffect, useMemo } from "react";
 import { usePendingArchiveAgentKeys } from "@/hooks/use-archive-agent";
 import equal from "fast-deep-equal";
@@ -16,7 +17,8 @@ export interface PaseoSubagentRow {
   title: Agent["title"];
   /** Managed agents have a real title, so the union's task line is always absent for them. */
   description: null;
-  subtitle: null;
+  /** Set for orchestration executors, so the track tells them apart from other subagents. */
+  subtitle: string | null;
   status: Agent["status"];
   /** Absent from older daemons. Lets a row find the workspace the agent runs in. */
   workspaceId?: Agent["workspaceId"];
@@ -67,7 +69,10 @@ function toSubagentRow(agent: Agent): SubagentRow {
     provider: agent.provider,
     title: agent.title,
     description: null,
-    subtitle: null,
+    subtitle:
+      getOrchestrationRole(agent.labels) === "executor"
+        ? i18n.t("modelSelector.orchestration.executorTag")
+        : null,
     status: agent.status,
     workspaceId: agent.workspaceId,
     backgroundWork: agent.backgroundWork,

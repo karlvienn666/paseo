@@ -610,6 +610,7 @@ function resolveProfileLists(persisted: ReturnType<typeof loadPersistedConfig>) 
     terminalProfiles: persisted.daemon?.terminalProfiles,
     agentProfiles: persisted.daemon?.agentProfiles,
     failover: persisted.daemon?.failover,
+    orchestration: persisted.daemon?.orchestration,
   };
 }
 
@@ -667,6 +668,7 @@ export type ResolvedDaemonSettings = Pick<
   | "terminalProfiles"
   | "agentProfiles"
   | "failover"
+  | "orchestration"
   | "skillSelection"
   | "pluginsEnabled"
   | "plugins"

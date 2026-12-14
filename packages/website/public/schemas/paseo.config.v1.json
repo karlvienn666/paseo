@@ -221,6 +221,176 @@
             "additionalProperties": {}
           }
         },
+        "failover": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "autoFailover": {
+              "type": "boolean"
+            },
+            "minRemainingPct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "maxConsecutiveAutoFailovers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "resumePrompt": {
+              "type": "string"
+            },
+            "chain": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "modeId": {
+                    "type": "string"
+                  },
+                  "thinkingOptionId": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": ["id", "provider"]
+              }
+            }
+          }
+        },
+        "orchestration": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "autoApproveDelegation": {
+              "type": "boolean"
+            },
+            "quotaFallback": {
+              "type": "boolean"
+            },
+            "orchestrator": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "model": {
+                  "type": "string"
+                },
+                "thinkingOptionId": {
+                  "type": "string"
+                }
+              },
+              "required": ["provider"]
+            },
+            "executor": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "model": {
+                  "type": "string"
+                },
+                "thinkingOptionId": {
+                  "type": "string"
+                }
+              },
+              "required": ["provider"]
+            },
+            "presets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "orchestrator": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "thinkingOptionId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["provider"]
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["model", "preset"]
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "thinkingOptionId": {
+                          "type": "string"
+                        },
+                        "presetId": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kind"]
+                    }
+                  }
+                },
+                "required": ["id", "name", "orchestrator", "members"]
+              }
+            }
+          }
+        },
         "cors": {
           "type": "object",
           "properties": {
