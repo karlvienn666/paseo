@@ -1,3 +1,4 @@
+import { clearDraftOrchestration, draftOrchestrationLabels } from "@/orchestration/draft-store";
 import { useAddHost } from "@/hosts/add-host";
 import type { CreateWorkspaceRequestOptions } from "@getpaseo/client/internal/daemon-client";
 import type { AgentSnapshotPayload, CreationSnapshot } from "@getpaseo/protocol/messages";
@@ -529,6 +530,7 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
   ];
   let navigated = false;
   const delivery: { outcome: SubmitOutcome } = { outcome: "background" };
+  const orchestrationLabels = draftOrchestrationLabels(input.serverId, input.draftKey);
   const initialAgent: NonNullable<CreateWorkspaceRequestOptions["agent"]> = {
     config: {
       provider,
@@ -542,6 +544,8 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
         : {}),
     },
     ...(Object.keys(composerState.metadata).length > 0 ? { metadata: composerState.metadata } : {}),
+    // The picker keeps the draft's Orchestration choice under the composer's draft key.
+    ...(orchestrationLabels ? { labels: orchestrationLabels } : {}),
     initialPrompt: text,
     clientMessageId: `${input.draftId}:initial-message`,
     ...(imagePayload.images ? { images: imagePayload.images } : {}),
@@ -590,6 +594,7 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
       },
     });
     if (!agent) throw new Error("Workspace creation returned no agent");
+    clearDraftOrchestration(input.serverId, input.draftKey);
     return agent;
   };
   // A retry after a failed agent start belongs to the ready workspace's draft, not to this creation.

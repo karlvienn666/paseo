@@ -1,3 +1,4 @@
+import { getOrchestrationRole } from "@getpaseo/protocol/agent-labels";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 import type { AgentProfile } from "@getpaseo/protocol/agent-profile";
@@ -212,6 +213,15 @@ function buildTakeoverContinuationPrompt(
     return `${baseResumePrompt}\n\nInterrupted user request to complete:\n${interruptedPrompt}`;
   }
   return baseResumePrompt;
+}
+
+// An executor's step goes back to its orchestrator instead (orchestration/executor-quota.ts).
+function isAutoFailoverCandidate(
+  agent: { internal?: boolean; labels?: Record<string, string> } | null | undefined,
+  stored: { archivedAt?: string | null } | null | undefined,
+): boolean {
+  if (!agent || agent.internal || stored?.archivedAt) return false;
+  return getOrchestrationRole(agent.labels) !== "executor";
 }
 
 export class ProviderFailoverService {
@@ -444,7 +454,7 @@ export class ProviderFailoverService {
 
     const agent = this.deps.agentManager.getAgent(agentId);
     const stored = await this.deps.agentStorage?.get(agentId);
-    if (!agent || agent.internal || stored?.archivedAt) return;
+    if (!isAutoFailoverCandidate(agent, stored)) return;
 
     const now = Date.now();
     const maxConsecutive =

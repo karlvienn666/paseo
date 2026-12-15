@@ -1,3 +1,4 @@
+import { isOrchestrationEnabled } from "@getpaseo/protocol/orchestration-config";
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
@@ -395,6 +396,7 @@ export interface PaseoDaemonConfig {
   terminalProfiles?: TerminalProfile[];
   agentProfiles?: AgentProfile[];
   failover?: import("@getpaseo/protocol/failover-config").FailoverConfig;
+  orchestration?: import("@getpaseo/protocol/orchestration-config").OrchestrationConfig;
   skillSelection?: AgentSkillSelection;
   pluginsEnabled?: boolean;
   plugins?: Record<string, PluginSource>;
@@ -607,6 +609,9 @@ function createInitialMutableDaemonConfig(config: ResolvedDaemonSettings): Mutab
 
   if (config.failover !== undefined) {
     initialConfig.failover = config.failover;
+  }
+  if (config.orchestration !== undefined) {
+    initialConfig.orchestration = config.orchestration;
   }
 
   return initialConfig;
@@ -1388,7 +1393,14 @@ async function assemblePaseoDaemon({
     providerSnapshotManager,
     createPaseoWorktree: createPaseoWorktreeForTools,
     ensureWorkspaceForCreate: ensureWorkspaceForCreateAndBroadcastExternal,
+    orchestrationEnabled: () => isOrchestrationEnabled(daemonConfigStore.get()),
   };
+  agentManager.setOrchestrationAutoApprove(() => {
+    const current = daemonConfigStore.get();
+    return (
+      isOrchestrationEnabled(current) && current.orchestration?.autoApproveDelegation !== false
+    );
+  });
   const createAgent = (input: Parameters<typeof createAgentCommand>[1]) =>
     createAgentCommand(createAgentCommandDependencies, input);
   const archiveWorkspaceByIdExternal = (workspaceId: string, requestId: string) =>

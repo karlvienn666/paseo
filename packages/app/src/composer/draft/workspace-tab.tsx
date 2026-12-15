@@ -1,3 +1,4 @@
+import { clearDraftOrchestration, draftOrchestrationLabels } from "@/orchestration/draft-store";
 import type { ComposerOptionControls } from "@/agent-controls/option-controls";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -138,6 +139,8 @@ function resolveDraftCreateConfig(input: {
 
 async function submitDraftCreateRequest(input: {
   draftId: string;
+  /** Orchestration labels when the draft chose orchestration. */
+  labels?: Record<string, string>;
   attempt: { clientMessageId: string };
   text: string;
   images?: AttachmentMetadata[];
@@ -197,6 +200,7 @@ async function submitDraftCreateRequest(input: {
     workspaceId,
     initialPrompt: text,
     clientMessageId: attempt.clientMessageId,
+    ...(input.labels ? { labels: input.labels } : {}),
     ...(Object.keys(composerState.metadata).length > 0 ? { metadata: composerState.metadata } : {}),
     ...(imagePayload.images ? { images: imagePayload.images } : {}),
     ...(mergedAttachments.length > 0 ? { attachments: mergedAttachments } : {}),
@@ -468,6 +472,7 @@ export function WorkspaceDraftComposer({
         }
         return submitDraftCreateRequest({
           draftId,
+          labels: draftOrchestrationLabels(serverId, tabId),
           attempt,
           text,
           images,
@@ -486,6 +491,7 @@ export function WorkspaceDraftComposer({
         clearDraftInput("sent");
         clearWorkspaceAttachments({ scopeKey: draftAttachmentScopeKey });
         useWorkspaceDraftSubmissionStore.getState().clearDraftSetup({ draftId });
+        clearDraftOrchestration(serverId, tabId);
         onCreated(result);
       },
     });
