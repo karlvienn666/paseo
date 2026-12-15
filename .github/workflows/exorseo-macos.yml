@@ -124,9 +124,13 @@ jobs:
           HOME="$home" "$cli" daemon start --home "$home"
           wait_for "$home/paseo.pid" 90 || { echo "::error::CLI daemon wrote no pid file"; exit 1; }
           pid="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).pid)" "$home/paseo.pid")"
-          comm="$(ps -o comm= -p "$pid")"
-          echo "Daemon supervisor PID $pid: $comm"
-          case "$comm" in *"Helper (Plugin)"*) ;; *) echo "::error::Daemon is not running on the Plugin helper"; exit 1 ;; esac
+          # The supervisor sets its process title, so ps shows "Paseo Supervisor"; lsof
+          # lists the executable image it actually runs from.
+          images="$(lsof -a -p "$pid" -d txt -Fn | sed -n 's/^n//p')"
+          echo "Daemon supervisor PID $pid ($(ps -o comm= -p "$pid")) images:"
+          echo "$images" | head -n 5
+          echo "$images" | grep -qF "Paseo Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)" \
+            || { echo "::error::Daemon is not running on the Plugin helper"; exit 1; }
           wait_port "$port" 90 || { echo "::error::CLI daemon is not listening on $port"; exit 1; }
           HOME="$home" PASEO_HOME="$home" "$cli" daemon status
           HOME="$home" "$cli" daemon stop --home "$home" --force
