@@ -585,6 +585,29 @@ function AboutSection({ appVersionText, isDesktopApp, diagnostics }: AboutSectio
           {isDesktopApp ? <DesktopAppUpdateRow /> : null}
         </SettingsCard>
       </SettingsSection>
+      <SettingsSection
+        title={t("settings.about.licenseTitle", { defaultValue: "License & Attribution" })}
+      >
+        <SettingsCard testID="settings-about-license-card">
+          <SettingsRow
+            label={t("settings.about.licenseName", { defaultValue: "License" })}
+            hint={t("settings.about.licenseHint", {
+              defaultValue: "Exorseo is distributed under the Apache License, Version 2.0.",
+            })}
+          >
+            <Text style={styles.aboutValue}>Apache-2.0</Text>
+          </SettingsRow>
+          <SettingsRow
+            label={t("settings.about.upstreamTitle", { defaultValue: "Based on Paseo" })}
+            hint={t("settings.about.upstreamHint", {
+              defaultValue:
+                "Derivative work of Paseo (github.com/getpaseo/paseo), Copyright (c) 2025-present Mohamed Boudra, licensed under Apache-2.0. Third-party components remain under their respective licenses.",
+            })}
+          >
+            <Text style={styles.aboutValue}>getpaseo/paseo</Text>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
       <DiagnosticsSection {...diagnostics} />
       <View style={styles.aboutCommunity}>
         <CommunityLinks />

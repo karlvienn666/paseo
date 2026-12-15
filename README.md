@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="packages/website/public/logo.svg" width="64" height="64" alt="Paseo logo">
+  <img src="packages/website/public/logo.svg" width="64" height="64" alt="Exorseo logo">
 </p>
 
-<h1 align="center">Paseo</h1>
+<h1 align="center">Exorseo</h1>
+
+<p align="center"><em>Based on <a href="https://github.com/getpaseo/paseo">Paseo</a> by Mohamed Boudra (Apache-2.0)</em></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -39,10 +41,11 @@
   <img src="https://paseo.sh/mobile-mockup.png" alt="Paseo mobile app" width="100%">
 </p>
 
-Paseo is an open source agentic development environment for desktop, mobile, web, and CLI. Open the desktop app and work: agents, editor, terminals, diffs, pull requests, and a browser in one window. Run many agents at once, each in its own worktree, on one machine or several. The mobile app is the full app, native on iOS and Android.
+Exorseo is an open source agentic development environment for desktop, mobile, web, and CLI, built on top of [Paseo](https://github.com/getpaseo/paseo). Open the desktop app and work: agents, editor, terminals, diffs, pull requests, and a browser in one window. Run many agents at once, each in its own worktree, on one machine or several.
 
+- **Quota-aware AI takeover & automatic failover:** Seamlessly hand off in-progress work to another AI provider with remaining tokens via 1-click assisted takeover or opt-in automatic failover — preserving your original pinned goal, live git/workspace state, and recent conversation history.
 - **Parallel agents:** Run many agents at once, each in its own worktree.
-- **Built-in orchestration:** Agents in Paseo can create worktrees, launch other agents, and talk to them, across providers.
+- **Built-in orchestration:** Agents in Exorseo can create worktrees, launch other agents, and talk to them, across providers.
 - **Complete development workflow:** Edit files, review diffs, open pull requests, and run terminals, in split panes you arrange how you want.
 - **Self-hosted:** Agents run on your machine with your full dev environment. Use your tools, your configs, and your skills.
 - **Multi-provider:** Claude Code, Codex, Copilot, OpenCode, Pi, Antigravity, and Muse Code through the same interface. Pick the right model for each job.
@@ -231,6 +234,8 @@ Paseo is an independent project used by tens of thousands of developers daily, b
 - [getpaseo/paseo-relay](https://github.com/getpaseo/paseo-relay) — official distributed relay, written in Elixir
 - [paseo-vscode](https://marketplace.visualstudio.com/items?itemName=hinnes.paseo-vscode) — VS Code extension
 
-## License
+## License & Attribution
 
-Apache-2.0
+Exorseo is licensed under the **Apache License, Version 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Exorseo is a derivative work of **[Paseo](https://github.com/getpaseo/paseo)**, originally created by **Mohamed Boudra** (`Copyright (c) 2025-present Mohamed Boudra`) and licensed under the Apache License, Version 2.0. All original Paseo license files and third-party notices are preserved in full.

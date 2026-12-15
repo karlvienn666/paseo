@@ -1398,6 +1398,8 @@ export interface ProviderSwitchMarkerProps {
   toProvider: AgentProvider;
   fromModel?: string | null;
   toModel?: string | null;
+  trigger?: "manual" | "assisted" | "auto" | null;
+  reason?: string | null;
   context?: ProviderSwitchContextSummary;
 }
 
@@ -1490,6 +1492,8 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
   toProvider,
   fromModel,
   toModel,
+  trigger,
+  reason,
   context,
 }: ProviderSwitchMarkerProps) {
   const { t } = useTranslation();
@@ -1502,10 +1506,28 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
   const fromModelLabel = resolveProviderSwitchModelLabel(fromProvider, fromModel, providerEntries);
   const toModelLabel = resolveProviderSwitchModelLabel(toProvider, toModel, providerEntries);
 
-  const title = t("message.providerSwitch.switched", {
-    from: fromLabel,
-    to: toLabel,
-  });
+  const reasonSuffix = reason && reason !== "manual" ? ` (${reason.replace(/_/g, " ")})` : "";
+  let title: string;
+  if (trigger === "auto") {
+    title = t("message.providerSwitch.autoFailover", {
+      from: fromLabel,
+      to: toLabel,
+      reason: reasonSuffix,
+      defaultValue: `Auto-failover: ${fromLabel} → ${toLabel}${reasonSuffix}`,
+    });
+  } else if (trigger === "assisted") {
+    title = t("message.providerSwitch.takeover", {
+      from: fromLabel,
+      to: toLabel,
+      reason: reasonSuffix,
+      defaultValue: `Takeover: ${fromLabel} → ${toLabel}${reasonSuffix}`,
+    });
+  } else {
+    title = t("message.providerSwitch.switched", {
+      from: fromLabel,
+      to: toLabel,
+    });
+  }
   const contextLine = context
     ? t("message.providerSwitch.contextSummary", {
         count: context.includedItems,
@@ -1517,14 +1539,14 @@ export const ProviderSwitchMarker = memo(function ProviderSwitchMarker({
     context?.truncated && context.omittedReasons?.length
       ? t("message.providerSwitch.trimmed", {
           reasons: context.omittedReasons
-            .map((reason) => {
-              if (reason === "tail_window_limit") {
+            .map((omittedReason) => {
+              if (omittedReason === "tail_window_limit") {
                 return t("message.providerSwitch.reasonTailWindow");
               }
-              if (reason === "char_budget") {
+              if (omittedReason === "char_budget") {
                 return t("message.providerSwitch.reasonCharBudget");
               }
-              return reason;
+              return omittedReason;
             })
             .join(", "),
         })

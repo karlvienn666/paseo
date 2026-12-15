@@ -23,6 +23,7 @@ import {
   useStagedProviderSwitch,
   useStagedProviderSwitchStore,
 } from "@/composer/provider-switch";
+import { FailoverTakeoverBanner } from "@/composer/failover/takeover-banner";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
 import { resolveProviderLabel } from "@/utils/provider-definitions";
@@ -1242,6 +1243,25 @@ function ComposerContentImpl({
   const supportsProviderSwitching = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.providerSwitching === true,
   );
+  const supportsProviderFailover = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.providerFailover === true,
+  );
+  const agentFailoverState = useSessionStore(
+    useShallow((state) => {
+      const a = state.sessions[serverId]?.agents.get(agentId);
+      return {
+        status: a?.status ?? null,
+        lastError: a?.lastError ?? null,
+      };
+    }),
+  );
+  const [isManualTakeoverOpen, setIsManualTakeoverOpen] = useState(false);
+  const handleToggleManualTakeover = useCallback(() => {
+    setIsManualTakeoverOpen((prev) => !prev);
+  }, []);
+  const handleCloseManualTakeover = useCallback(() => {
+    setIsManualTakeoverOpen(false);
+  }, []);
   const rawStagedSwitch = useStagedProviderSwitch(serverId, agentId);
   const isStagedSwitchInFlight = useIsStagedProviderSwitchInFlight(serverId, agentId);
   const failedStartupSettings = useFailedStartupSettings(serverId, agentId);
@@ -2210,22 +2230,41 @@ function ComposerContentImpl({
   const showsUsage = mode.showUsage;
   const beforeVoiceContent = useMemo(
     () =>
-      hasAgent && showsUsage ? (
-        <View style={styles.contextWindowMeterSlot}>
-          <ContextWindowMeter
-            serverId={serverId}
-            agentId={agentId}
-            maxTokens={agentState.contextWindowMaxTokens}
-            usedTokens={agentState.contextWindowUsedTokens}
-            totalCostUsd={agentState.totalCostUsd}
-            sessionMetrics={agentState.sessionMetrics}
-            toolbarRing={TOOLBAR_RINGS[controlSizing]}
-          />
+      hasAgent && (showsUsage || supportsProviderFailover) ? (
+        <View style={styles.beforeVoiceRow}>
+          {supportsProviderFailover ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={handleToggleManualTakeover}
+              leftIcon={manualTakeoverIcon}
+              accessibilityLabel={t("composer.failover.takeOverButton", {
+                defaultValue: "Hand off to another AI",
+              })}
+              testID="composer-manual-takeover-button"
+            />
+          ) : null}
+          {showsUsage ? (
+            <View style={styles.contextWindowMeterSlot}>
+              <ContextWindowMeter
+                serverId={serverId}
+                agentId={agentId}
+                maxTokens={agentState.contextWindowMaxTokens}
+                usedTokens={agentState.contextWindowUsedTokens}
+                totalCostUsd={agentState.totalCostUsd}
+                sessionMetrics={agentState.sessionMetrics}
+                toolbarRing={TOOLBAR_RINGS[controlSizing]}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null,
     [
       hasAgent,
       showsUsage,
+      supportsProviderFailover,
+      handleToggleManualTakeover,
+      t,
       serverId,
       agentId,
       agentState.contextWindowMaxTokens,
@@ -2660,6 +2699,20 @@ function ComposerContentImpl({
                 onError={handleQueueError}
               />
             ) : null}
+            {!isFullscreen && hasAgent && supportsProviderFailover ? (
+              <FailoverTakeoverBanner
+                serverId={serverId}
+                agentId={agentId}
+                client={client}
+                currentProviderLabel={
+                  agentState.provider ? providerLabel(agentState.provider) : "Current AI"
+                }
+                agentStatus={agentFailoverState.status}
+                lastError={agentFailoverState.lastError}
+                manualOpen={isManualTakeoverOpen}
+                onCloseManual={handleCloseManualTakeover}
+              />
+            ) : null}
             {isFullscreen ? null : stagedSwitchBannerNode}
             {!isFullscreen && sendErrorNode}
 
@@ -2852,6 +2905,11 @@ const styles = StyleSheet.create((theme: Theme) => ({
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,
   },
+  beforeVoiceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1],
+  },
 })) as unknown as Record<string, object>;
 
 const ThemedAttachmentSpinner = withUnistyles(LoadingSpinner);
@@ -2879,6 +2937,9 @@ const githubIssuePillIcon = (
   <ThemedCircleDot size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
 );
 const filePillIcon = <ThemedFileText size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />;
+const manualTakeoverIcon = (
+  <ThemedArrowRightLeft size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
+);
 
 const pendingFilePillIcon = (
   <ThemedAttachmentSpinner size={18} uniProps={iconForegroundMutedMapping} />

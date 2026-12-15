@@ -16,6 +16,7 @@ import {
   type SendPromptToAgentParams,
 } from "./agent-prompt.js";
 import type { AgentPromptInput } from "./agent-sdk-types.js";
+import type { ProviderSwitchTakeoverContext } from "./provider-switch/index.js";
 
 export interface ProviderSwitchTurn {
   agentManager: AgentManager;
@@ -27,6 +28,12 @@ export interface ProviderSwitchTurn {
   messageId: string;
   /** Cut a running turn for the switch. Otherwise the switch is rejected while one runs. */
   interruptRunning?: boolean;
+  /** Optional takeover context (pinned goal, git snapshot, failure reason). */
+  takeoverContext?: ProviderSwitchTakeoverContext | null;
+  /** How the switch was triggered (manual, assisted, auto). */
+  trigger?: "manual" | "assisted" | "auto";
+  /** Optional machine/human reason for the switch. */
+  reason?: string | null;
   /** Runs once the target provider is committed, before its first turn starts. */
   beforeDispatch?: () => Promise<void>;
   /** Claims the prompt when the target provider admits it. */
@@ -53,6 +60,9 @@ export async function startProviderSwitchTurn(
     prompt: turn.prompt,
     messageId,
     interruptRunning: turn.interruptRunning,
+    takeoverContext: turn.takeoverContext,
+    trigger: turn.trigger,
+    reason: turn.reason,
     admitFirstTurn: async (result, switchReservationToken) => {
       try {
         await turn.beforeDispatch?.();
