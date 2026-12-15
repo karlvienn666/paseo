@@ -29,6 +29,22 @@ import {
  */
 
 export const MODEL_PICKER_PROFILES_RAIL_KEY = "profiles";
+export const MODEL_PICKER_ORCHESTRATION_RAIL_KEY = "orchestration";
+export const MODEL_PICKER_CREATE_ORCHESTRATION_KEY = "orchestration:create";
+
+/** A saved orchestration preset as the picker lists it. */
+export interface OrchestrationPresetRow {
+  id: string;
+  name: string;
+  /** e.g. "Opus → Sol, Neon, Haiku" */
+  summary: string;
+  /** The chat currently runs this preset. */
+  selected: boolean;
+}
+
+export function orchestrationPresetItemKey(presetId: string): string {
+  return `orchestration:preset:${presetId}`;
+}
 
 const TWO_PANE_HEIGHT = 392;
 const SINGLE_PANE_MIN_HEIGHT = 220;
@@ -45,6 +61,8 @@ export interface ModelPickerInput<TProfile extends NavigableProfileRow = Navigab
   canCreateProfile: boolean;
   selectedProvider: string;
   selectedModel: string;
+  /** Saved orchestration presets; `null` or absent when the host doesn't offer orchestration. */
+  orchestration?: readonly OrchestrationPresetRow[] | null;
 }
 
 export interface ModelPickerState {
@@ -66,6 +84,7 @@ export type ModelPickerAction =
 
 export type ModelPickerRailItem =
   | { kind: "profiles"; key: typeof MODEL_PICKER_PROFILES_RAIL_KEY }
+  | { kind: "orchestration"; key: typeof MODEL_PICKER_ORCHESTRATION_RAIL_KEY }
   | {
       kind: "provider";
       key: string;
@@ -93,6 +112,8 @@ export type ModelPickerListItem<TProfile extends NavigableProfileRow = Navigable
       expanded: boolean;
     }
   | { kind: "profile"; key: string; profile: TProfile }
+  | { kind: "orchestrationPreset"; key: string; preset: OrchestrationPresetRow }
+  | { kind: "createOrchestration"; key: typeof MODEL_PICKER_CREATE_ORCHESTRATION_KEY }
   | { kind: "createProfile"; key: typeof MODEL_BROWSER_CREATE_PROFILE_KEY };
 
 export type ModelPickerPane<TProfile extends NavigableProfileRow = NavigableProfileRow> =
@@ -124,9 +145,11 @@ export type ModelPickerPane<TProfile extends NavigableProfileRow = NavigableProf
       items: ModelPickerListItem<TProfile>[];
     }
   | { kind: "profiles"; items: ModelPickerListItem<TProfile>[] }
+  | { kind: "orchestration"; items: ModelPickerListItem<TProfile>[] }
   | {
       kind: "search";
       profiles: ModelPickerListItem<TProfile>[];
+      orchestration: ModelPickerListItem<TProfile>[];
       models: ModelPickerListItem<TProfile>[];
       items: ModelPickerListItem<TProfile>[];
     }
@@ -147,6 +170,8 @@ export type ModelPickerKeyResult =
   | { kind: "selectModel"; provider: string; modelId: string }
   | { kind: "applyProfile"; profileId: string }
   | { kind: "createProfile" }
+  | { kind: "selectOrchestration"; presetId: string }
+  | { kind: "createOrchestration" }
   | null;
 
 export function modelPickerFoldKey(providerId: string): string {
@@ -156,7 +181,8 @@ export function modelPickerFoldKey(providerId: string): string {
 /** Two panes only when there are several providers to switch between; a single provider keeps a
  * compact single-pane list (with any matching profiles in a section above its models). */
 export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLayout {
-  return input.providers.length > 1 ? "twoPane" : "singlePane";
+  // Orchestration lives in the rail, so offering it always shows the rail.
+  return input.providers.length > 1 || input.orchestration != null ? "twoPane" : "singlePane";
 }
 
 /**
@@ -322,6 +348,10 @@ function activateItem(
       return { kind: "applyProfile", profileId: item.profile.id };
     case "createProfile":
       return { kind: "createProfile" };
+    case "orchestrationPreset":
+      return { kind: "selectOrchestration", presetId: item.preset.id };
+    case "createOrchestration":
+      return { kind: "createOrchestration" };
     case "fold":
       return {
         kind: "state",
@@ -357,10 +387,17 @@ function resolveActiveKey(
     const selectedKey = modelBrowserModelKey(`${input.selectedProvider}:${input.selectedModel}`);
     if (items.some((item) => item.key === selectedKey)) return selectedKey;
   }
+  if (pane.kind === "orchestration") {
+    const selected = input.orchestration?.find((preset) => preset.selected);
+    if (selected) return orchestrationPresetItemKey(selected.id);
+  }
   return items[0].key;
 }
 
 function resolveInitialRailKey(input: ModelPickerInput): string {
+  if (input.orchestration?.some((preset) => preset.selected)) {
+    return MODEL_PICKER_ORCHESTRATION_RAIL_KEY;
+  }
   const selected = input.providers.find((provider) => provider.id === input.selectedProvider);
   if (selected) return selected.id;
   if (resolveModelPickerLayout(input) === "twoPane" && (input.profiles?.length ?? 0) > 0) {
@@ -399,8 +436,16 @@ function buildRail(input: ModelPickerInput): ModelPickerRailItem[] {
   const providerItems = ordered.map((provider) =>
     buildProviderRailItem(provider, provider.id === firstErroredId),
   );
-  if (input.profiles === null) return providerItems;
-  return [{ kind: "profiles", key: MODEL_PICKER_PROFILES_RAIL_KEY }, ...providerItems];
+  const orchestrationItems: ModelPickerRailItem[] =
+    input.orchestration != null
+      ? [{ kind: "orchestration", key: MODEL_PICKER_ORCHESTRATION_RAIL_KEY }]
+      : [];
+  if (input.profiles === null) return [...orchestrationItems, ...providerItems];
+  return [
+    { kind: "profiles", key: MODEL_PICKER_PROFILES_RAIL_KEY },
+    ...orchestrationItems,
+    ...providerItems,
+  ];
 }
 
 function buildProviderRailItem(
@@ -428,6 +473,9 @@ function buildBrowsePane<TProfile extends NavigableProfileRow>(
 ): ModelPickerPane<TProfile> {
   if (railKey === MODEL_PICKER_PROFILES_RAIL_KEY) {
     return { kind: "profiles", items: buildProfileItems(input) };
+  }
+  if (railKey === MODEL_PICKER_ORCHESTRATION_RAIL_KEY) {
+    return { kind: "orchestration", items: buildOrchestrationItems(input) };
   }
   const provider = input.providers.find((entry) => entry.id === railKey);
   if (!provider) return { kind: "profiles", items: buildProfileItems(input) };
@@ -513,6 +561,21 @@ function buildProviderItems<TProfile extends NavigableProfileRow>(
   return [...primary, fold, ...folded];
 }
 
+function buildOrchestrationItems<TProfile extends NavigableProfileRow>(
+  input: ModelPickerInput<TProfile>,
+): ModelPickerListItem<TProfile>[] {
+  return [
+    ...(input.orchestration ?? []).map(
+      (preset): ModelPickerListItem<TProfile> => ({
+        kind: "orchestrationPreset",
+        key: orchestrationPresetItemKey(preset.id),
+        preset,
+      }),
+    ),
+    { kind: "createOrchestration", key: MODEL_PICKER_CREATE_ORCHESTRATION_KEY },
+  ];
+}
+
 function buildProfileItems<TProfile extends NavigableProfileRow>(
   input: ModelPickerInput<TProfile>,
 ): ModelPickerListItem<TProfile>[] {
@@ -543,10 +606,25 @@ function buildSearchPane<TProfile extends NavigableProfileRow>(
   const models = rankSearchMatches(candidates, normalizedQuery).map(({ row, tag }) =>
     toModelItem<TProfile>(row, tag),
   );
-  if (profiles.length === 0 && models.length === 0) {
+  const orchestration = (input.orchestration ?? [])
+    .filter((preset) => preset.name.toLowerCase().includes(normalizedQuery))
+    .map(
+      (preset): ModelPickerListItem<TProfile> => ({
+        kind: "orchestrationPreset",
+        key: orchestrationPresetItemKey(preset.id),
+        preset,
+      }),
+    );
+  if (profiles.length === 0 && orchestration.length === 0 && models.length === 0) {
     return { kind: "noMatches", query: displayQuery, items: [] };
   }
-  return { kind: "search", profiles, models, items: [...profiles, ...models] };
+  return {
+    kind: "search",
+    profiles,
+    orchestration,
+    models,
+    items: [...profiles, ...orchestration, ...models],
+  };
 }
 
 interface SearchCandidate {

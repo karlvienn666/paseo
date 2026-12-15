@@ -1,3 +1,4 @@
+import { consumePendingOrchestratorBrief } from "./orchestration/orchestrator-session.js";
 import {
   prepareAgentMessage,
   type AgentMessageDelivery,
@@ -529,10 +530,14 @@ export async function sendPromptToAgent(
       onDispatch: params.onDispatch,
       resumesTurn,
     },
-    (joined) =>
+    async (joined) =>
       sendPreparedPromptToAgent({
         ...send,
-        prompt: joined.prompt,
+        prompt: await consumePendingOrchestratorBrief(
+          params.agentManager,
+          params.agentId,
+          joined.prompt,
+        ),
         uploadedImages: joined.uploadedImages,
         sessionMode: joined.sessionMode,
         unarchive: joined.unarchive,

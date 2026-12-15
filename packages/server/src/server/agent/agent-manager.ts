@@ -1,3 +1,4 @@
+import { answerOrchestratorPermission } from "./orchestration/permission-policy.js";
 import type {
   AttachedAgentTool,
   PluginSessionsRuntime,
@@ -1387,6 +1388,7 @@ export class AgentManager {
     provider: AgentProvider,
   ) => ProviderPaseoToolsPolicy | undefined;
   private appendSystemPrompt: string;
+  private readOrchestrationAutoApprove: () => boolean = () => true;
   private onAgentAttention?: AgentAttentionCallback;
   private onAgentArchived?: AgentArchivedCallback;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
@@ -1707,6 +1709,11 @@ export class AgentManager {
 
   setAppendSystemPrompt(prompt: string | null | undefined): void {
     this.appendSystemPrompt = prompt ?? "";
+  }
+
+  /** Settings → Orchestration: whether orchestrators approve their team's requests themselves. */
+  setOrchestrationAutoApprove(read: () => boolean): void {
+    this.readOrchestrationAutoApprove = read;
   }
 
   public getMetricsSnapshot(): AgentMetricsSnapshot {
@@ -3282,8 +3289,7 @@ export class AgentManager {
         toModel: targetRuntimeInfo?.model ?? storedConfig.model ?? null,
         fromSessionId: source.fromPersistence?.sessionId ?? null,
         toSessionId: targetPersistence?.sessionId ?? null,
-        ...(input.trigger ? { trigger: input.trigger } : {}),
-        ...(input.reason ? { reason: input.reason } : {}),
+        ...switchMarkerCause(input),
         context: handoff.summary,
       };
       const markerSeq = await this.commitProviderSwitchMarker(
@@ -8266,7 +8272,13 @@ export class AgentManager {
     agent: ActiveManagedAgent,
     request: AgentPermissionRequest,
   ): Promise<boolean> {
-    const response = answerFromToolPolicy(agent.config.toolPolicy, request);
+    const response =
+      answerFromToolPolicy(agent.config.toolPolicy, request) ??
+      answerOrchestratorPermission({
+        labels: agent.labels,
+        request,
+        autoApprove: this.readOrchestrationAutoApprove(),
+      });
     if (!response) return false;
     const details = {
       agentId: agent.id,
@@ -9435,4 +9447,14 @@ function withTurnMetrics(params: {
     : (agent.runtimeInfo?.model ?? agent.config.model);
   const metrics = withModelMetric(sanitizeAgentMetrics(reported), model);
   return metrics.length === 0 ? event : { ...event, metrics };
+}
+
+/** How a provider switch came about, for its timeline marker (failover adds trigger and reason). */
+function switchMarkerCause(
+  input: Pick<SwitchAgentProviderInput, "trigger" | "reason">,
+): Pick<ProviderSwitchTimelineItem, "trigger" | "reason"> {
+  const cause: Pick<ProviderSwitchTimelineItem, "trigger" | "reason"> = {};
+  if (input.trigger) cause.trigger = input.trigger;
+  if (input.reason) cause.reason = input.reason;
+  return cause;
 }

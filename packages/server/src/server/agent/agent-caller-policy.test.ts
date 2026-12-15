@@ -2,7 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@getpaseo/protocol/agent-labels";
+import {
+  executorLabels,
+  ORCHESTRATION_ROLE_LABEL,
+  orchestratorLabels,
+  PARENT_AGENT_ID_LABEL,
+  PARENT_SERVER_ID_LABEL,
+} from "@getpaseo/protocol/agent-labels";
 import type { AgentMode, ProviderOptions } from "@getpaseo/protocol/agent-types";
 import type { StoredSchedule } from "@getpaseo/protocol/schedule/types";
 import { createTestLogger } from "../../test-utils/test-logger.js";
@@ -781,6 +787,54 @@ describe("agent MCP caller authorization policy", () => {
       [PARENT_AGENT_ID_LABEL]: parent.id,
       role: "worker",
     });
+  });
+
+  it("turns an orchestrator's create_agent into an executor on the configured model", async () => {
+    const h = await createHarness();
+    const orchestrator = await h.spawn("claude", {
+      modeId: "default",
+      labels: orchestratorLabels({ provider: "codex", model: "gpt-5.4-mini" }),
+    });
+    vi.mocked(h.providerSnapshotManager.listModes).mockResolvedValue([
+      { id: "auto", label: "Auto", permissionTier: "moderate" },
+      { id: "full-access", label: "Full", permissionTier: "dangerous" },
+    ]);
+    const created = await h
+      .catalogFor(orchestrator.id)
+      .executeTool("create_agent", createArgs("claude/opus", { modeId: "bypassPermissions" }));
+
+    expect(created.structuredContent).toMatchObject({ type: "codex", workspaceId: "wks_1" });
+    const executorId = (created.structuredContent as { agentId: string }).agentId;
+    const executor = h.agentManager.getAgent(executorId);
+    expect(executor?.labels).toMatchObject({
+      [PARENT_AGENT_ID_LABEL]: orchestrator.id,
+      [ORCHESTRATION_ROLE_LABEL]: "executor",
+    });
+    expect(executor?.config.model).toBe("gpt-5.4-mini");
+    expect(executor?.config.systemPrompt).toContain("You are an EXECUTOR");
+  });
+
+  it("refuses orchestration agents that try to escape the chat's workspace or nest agents", async () => {
+    const h = await createHarness();
+    const orchestrator = await h.spawn("claude", {
+      labels: orchestratorLabels({ provider: "codex", model: "gpt-5.4-mini" }),
+    });
+    const executor = await h.spawn("codex", {
+      parentId: orchestrator.id,
+      labels: executorLabels(),
+    });
+
+    await expect(
+      h
+        .catalogFor(orchestrator.id)
+        .executeTool("create_agent", { ...createArgs("codex/x"), workspaceId: "wks_other" }),
+    ).rejects.toThrow(PaseoToolInputError);
+    await expect(
+      h.catalogFor(executor.id).executeTool("create_agent", createArgs("codex/x")),
+    ).rejects.toThrow(/Executors cannot create agents/);
+    await expect(
+      h.catalogFor(executor.id).executeTool("create_workspace", { isolation: "local", path: "." }),
+    ).rejects.toThrow(PaseoToolInputError);
   });
 
   it("keeps top-level owner calls and unattended callers unrestricted", async () => {
