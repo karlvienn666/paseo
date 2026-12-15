@@ -1,0 +1,155 @@
+name: Exorseo macOS build (unsigned)
+
+# Builds an ad-hoc signed Exorseo .dmg for Apple Silicon and Intel Macs without an
+# Apple Developer account, and uploads it as a workflow artifact. Nothing is published
+# to Releases, so installed apps' auto-updaters don't see it.
+#
+# Run it by pushing to build/macos, or from Actions → "Exorseo macOS build" → Run workflow.
+
+on:
+  push:
+    branches: [build/macos]
+  workflow_dispatch:
+
+concurrency:
+  group: exorseo-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
+
+jobs:
+  build:
+    name: macOS ${{ matrix.electron_arch }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            electron_arch: arm64
+            node_heap_mb: 4096
+          - runner: macos-26-intel
+            electron_arch: x64
+            node_heap_mb: 8192
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install JS dependencies
+        run: node scripts/npm-retry.mjs ci
+
+      # The committed config targets a Developer ID-signed, notarized release. For an
+      # unsigned build:
+      # - identity "-" ad-hoc signs every binary, which Apple Silicon requires to launch.
+      # - Hardened Runtime is off: with ad-hoc signatures (no Team ID), library
+      #   validation would stop the app from loading its own frameworks.
+      # - productName is Paseo so helper bundles ("<productName> Helper (Plugin).app")
+      #   match the executable name. bin/paseo and the daemon runtime look the helper up
+      #   by the executable name (Paseo); with productName Exorseo they miss it.
+      - name: Configure unsigned macOS packaging
+        working-directory: packages/desktop
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const yaml = require('js-yaml');
+          const file = 'electron-builder.yml';
+          const config = yaml.load(fs.readFileSync(file, 'utf8'));
+          config.productName = 'Paseo';
+          Object.assign(config.mac, { identity: '-', hardenedRuntime: false, notarize: false });
+          fs.writeFileSync(file, yaml.dump(config, { lineWidth: -1 }));
+          console.log(JSON.stringify({ productName: config.productName, executableName: config.executableName, mac: config.mac }, null, 2));
+          NODE
+
+      - name: Build desktop app
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Metro's jest workers OOM on the generated ws-outbound.aot.js validator
+          # without a larger heap, especially on the Intel runner.
+          NODE_OPTIONS: --max-old-space-size=${{ matrix.node_heap_mb }}
+        run: npm run build:desktop -- --mac --${{ matrix.electron_arch }} --publish never
+
+      - name: Upload .dmg
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Exorseo-macos-${{ matrix.electron_arch }}
+          path: packages/desktop/release/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      # The repo's packaged-app smoke test expects a Developer ID build with Hardened
+      # Runtime, so this checks the unsigned app directly: signature, CLI shim, a
+      # CLI-started daemon on the Plugin helper, and a GUI launch that starts its daemon.
+      - name: Verify packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(ls -d packages/desktop/release/mac*/Paseo.app | head -n 1)"
+          echo "App bundle: $app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d -v "$app" 2>&1 | grep -E 'Signature|flags' || true
+
+          plugin="$app/Contents/Frameworks/Paseo Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)"
+          test -x "$plugin" || { echo "::error::Plugin helper missing: $plugin"; ls "$app/Contents/Frameworks"; exit 1; }
+          cli="$app/Contents/Resources/bin/paseo"
+          test -x "$cli" || { echo "::error::CLI shim missing: $cli"; exit 1; }
+
+          free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+          isolated_home() {
+            local home port
+            home="$(mktemp -d)"
+            port="$(free_port)"
+            printf '{"version":1,"daemon":{"listen":"127.0.0.1:%s","relay":{"enabled":false},"mcp":{"enabled":false,"injectIntoAgents":false}}}\n' "$port" > "$home/config.json"
+            echo "$home $port"
+          }
+          wait_for() { local i; for i in $(seq 1 "$2"); do [ -e "$1" ] && return 0; sleep 1; done; return 1; }
+          wait_port() { local i; for i in $(seq 1 "$2"); do nc -z 127.0.0.1 "$1" 2>/dev/null && return 0; sleep 1; done; return 1; }
+
+          echo "::group::CLI-started daemon"
+          read -r home port < <(isolated_home)
+          HOME="$home" "$cli" daemon start --home "$home"
+          wait_for "$home/paseo.pid" 90 || { echo "::error::CLI daemon wrote no pid file"; exit 1; }
+          pid="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).pid)" "$home/paseo.pid")"
+          comm="$(ps -o comm= -p "$pid")"
+          echo "Daemon supervisor PID $pid: $comm"
+          case "$comm" in *"Helper (Plugin)"*) ;; *) echo "::error::Daemon is not running on the Plugin helper"; exit 1 ;; esac
+          wait_port "$port" 90 || { echo "::error::CLI daemon is not listening on $port"; exit 1; }
+          HOME="$home" PASEO_HOME="$home" "$cli" daemon status
+          HOME="$home" "$cli" daemon stop --home "$home" --force
+          echo "::endgroup::"
+
+          echo "::group::GUI launch"
+          read -r home port < <(isolated_home)
+          user_data="$(mktemp -d)"
+          HOME="$home" PASEO_HOME="$home" PASEO_LISTEN="127.0.0.1:$port" PASEO_ELECTRON_USER_DATA_DIR="$user_data" \
+            "$app/Contents/MacOS/Paseo" > "$RUNNER_TEMP/gui.log" 2>&1 &
+          gui_pid=$!
+          status=0
+          if wait_port "$port" 120; then
+            echo "GUI started its daemon on 127.0.0.1:$port"
+            kill -0 "$gui_pid" || { echo "::error::GUI exited after starting"; status=1; }
+          else
+            echo "::error::GUI did not start a daemon within 120s"
+            status=1
+          fi
+          kill "$gui_pid" 2>/dev/null || true
+          sleep 5
+          HOME="$home" "$cli" daemon stop --home "$home" --force || true
+          pkill -f "$app/Contents" || true
+          tail -n 60 "$RUNNER_TEMP/gui.log"
+          echo "::endgroup::"
+          exit "$status"
