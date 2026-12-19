@@ -1718,7 +1718,9 @@ export const AgentControls = memo(function AgentControls({
   );
 
   const handleModelSelectorOpen = useCallback(() => {
-    refetchSnapshotIfStale(supportsProviderSwitching ? undefined : effectiveProvider);
+    refetchSnapshotIfStale(supportsProviderSwitching ? undefined : effectiveProvider, {
+      fixedProvider: !supportsProviderSwitching,
+    });
   }, [effectiveProvider, refetchSnapshotIfStale, supportsProviderSwitching]);
 
   const handleRetryModelProvider = useCallback(
