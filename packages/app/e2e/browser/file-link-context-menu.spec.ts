@@ -161,7 +161,7 @@ test("chat links classify internal, custom-scheme, and blocked URLs on web", asy
 
     // Right-click menu labels match the unified link classification.
     await internalLink.click({ button: "right" });
-    await expectMenuItems(page, ["Open in Paseo", "Copy link"]);
+    await expectMenuItems(page, ["Open in Exorseo", "Copy link"]);
     await dismissMenu(page);
 
     const editorLink = replyLink(page, "editor link");

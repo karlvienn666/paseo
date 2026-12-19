@@ -7,7 +7,12 @@ import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-moda
 import { CombinedModelSelector } from "@/components/combined-model-selector";
 import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
-import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+import { formatThinkingOptionLabel } from "@/agent-controls/labels";
+import { SelectField } from "@/components/ui/select-field";
+import {
+  getProviderModelRows,
+  type ProviderSelectorProvider,
+} from "@/provider-selection/provider-selection";
 import { newPresetId, validatePreset } from "./model";
 
 interface EditorMember extends OrchestrationPresetMember {
@@ -86,10 +91,6 @@ export function OrchestrationPresetEditor({
   const addPreset = useCallback((presetId: string) => {
     setMembers((current) => [...current, ...withRowIds([{ kind: "preset", presetId }])]);
   }, []);
-  const handleOrchestrator = useCallback((provider: string, model: string) => {
-    setOrchestrator({ provider, model });
-  }, []);
-
   const handleSave = useCallback(async () => {
     const problem = validatePreset(draft, [...otherPresets, draft]);
     if (problem) {
@@ -174,14 +175,12 @@ export function OrchestrationPresetEditor({
           label={t("modelSelector.orchestration.orchestrator")}
           hint={t("modelSelector.orchestration.orchestratorHint")}
         >
-          <CombinedModelSelector
+          <RoleModel
             providers={providers}
-            selectedProvider={orchestrator.provider}
-            selectedModel={orchestrator.model ?? ""}
-            onSelect={handleOrchestrator}
+            target={orchestrator}
+            onChange={setOrchestrator}
             isLoading={isLoading}
             serverId={serverId}
-            desktopPlacement="bottom-start"
           />
         </Field>
         <Field
@@ -233,6 +232,85 @@ function AddPresetButton({
   );
 }
 
+function RoleModel({
+  providers,
+  target,
+  onChange,
+  isLoading,
+  serverId,
+}: {
+  providers: ProviderSelectorProvider[];
+  target: Pick<OrchestrationPresetMember, "provider" | "model" | "thinkingOptionId">;
+  onChange: (target: OrchestrationPreset["orchestrator"]) => void;
+  isLoading: boolean;
+  serverId: string | null;
+}) {
+  const { t } = useTranslation();
+  const { provider = "", model = "", thinkingOptionId } = target;
+  const entry = providers.find((candidate) => candidate.id === provider);
+  const levels =
+    entry && getProviderModelRows(entry).find((row) => row.modelId === model)?.thinkingOptions;
+  const selectModel = useCallback(
+    (nextProvider: string, nextModel: string) => {
+      if (provider !== nextProvider || model !== nextModel) {
+        onChange({ provider: nextProvider, model: nextModel, thinkingOptionId: undefined });
+      }
+    },
+    [model, onChange, provider],
+  );
+  const selectLevel = useCallback(
+    (value: string) => {
+      onChange({ provider, model, thinkingOptionId: value || undefined });
+    },
+    [model, onChange, provider],
+  );
+  const label = t("agentControls.thinking.title");
+  const options = useMemo(
+    () => [
+      { id: "inherit", value: "", label: t("providerSelection.defaultModel") },
+      ...(levels ?? []).map((level) => ({
+        id: "level-" + level.id,
+        value: level.id,
+        label: formatThinkingOptionLabel(level),
+      })),
+    ],
+    [levels, t],
+  );
+  const selectedDisplay = useMemo(
+    () =>
+      options.find((option) => option.value === (thinkingOptionId ?? "")) ?? {
+        label: thinkingOptionId ?? label,
+      },
+    [label, options, thinkingOptionId],
+  );
+  return (
+    <View style={styles.field}>
+      <CombinedModelSelector
+        providers={providers}
+        selectedProvider={provider}
+        selectedModel={model}
+        onSelect={selectModel}
+        isLoading={isLoading}
+        serverId={serverId}
+        desktopPlacement="bottom-start"
+      />
+      {levels?.length ? (
+        <SelectField
+          label={label}
+          title={label}
+          value={thinkingOptionId ?? ""}
+          selectedDisplay={selectedDisplay}
+          options={options}
+          onChange={selectLevel}
+          placeholder={label}
+          emptyText={t("settings.host.agentProfiles.noThinkingOptions")}
+          size="sm"
+        />
+      ) : null}
+    </View>
+  );
+}
+
 function MemberRow({
   member,
   presets,
@@ -252,7 +330,7 @@ function MemberRow({
 }) {
   const { t } = useTranslation();
   const handleModel = useCallback(
-    (provider: string, model: string) => onChange(member.rowId, { provider, model }),
+    (target: OrchestrationPreset["orchestrator"]) => onChange(member.rowId, target),
     [member.rowId, onChange],
   );
   const handleNote = useCallback(
@@ -267,14 +345,12 @@ function MemberRow({
         {member.kind === "preset" ? (
           <Text style={styles.presetMember} numberOfLines={1}>{`✦ ${presetName}`}</Text>
         ) : (
-          <CombinedModelSelector
+          <RoleModel
             providers={providers}
-            selectedProvider={member.provider ?? ""}
-            selectedModel={member.model ?? ""}
-            onSelect={handleModel}
+            target={member}
+            onChange={handleModel}
             isLoading={isLoading}
             serverId={serverId}
-            desktopPlacement="bottom-start"
           />
         )}
       </View>

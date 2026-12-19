@@ -3648,10 +3648,18 @@ export const ar: TranslationResources = {
         saveFailed: "Unable to save orchestration settings.",
         enabled: {
           title: "Enable orchestration",
+          hint_zero:
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. لا توجد تنسيقات محفوظة ({{count}}). أنشئها وعدّلها من أداة اختيار النموذج.",
           hint_one:
-            "Show Orchestration in the chat model picker. {{count}} saved orchestration; create and edit them from the model picker.",
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. تنسيق واحد محفوظ ({{count}}). أنشئه وعدّله من أداة اختيار النموذج.",
+          hint_two:
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. تنسيقان محفوظان ({{count}}). أنشئهما وعدّلهما من أداة اختيار النموذج.",
+          hint_few:
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. {{count}} تنسيقات محفوظة. أنشئها وعدّلها من أداة اختيار النموذج.",
+          hint_many:
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. {{count}} تنسيقًا محفوظًا. أنشئها وعدّلها من أداة اختيار النموذج.",
           hint_other:
-            "Show Orchestration in the chat model picker. {{count}} saved orchestrations; create and edit them from the model picker.",
+            "إظهار Orchestration في أداة اختيار نموذج الدردشة. {{count}} تنسيق محفوظ. أنشئها وعدّلها من أداة اختيار النموذج.",
           blocked:
             "On, but Agent tools → Orchestration is off, so agents can't delegate. Turn that on too.",
         },

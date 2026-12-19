@@ -4246,6 +4246,7 @@ type ProjectConfirmationPluralKey =
   `${"workspaceCount" | "agentCount" | "runningAgentCount"}_${PluralCategory}`;
 type LabelDeletePluralKey = `deleteMessage_${PluralCategory}`;
 type ProjectSuggestionsPluralKey = `addSelected_${PluralCategory}`;
+type OrchestrationTeamsHintPluralKey = `hint_${PluralCategory}`;
 
 // i18next plural categories differ by locale, so locale catalogs may add the
 // explicit v4 suffixes they need while retaining the canonical fallback keys.
@@ -4272,6 +4273,14 @@ export type TranslationResources = TranslationResourcesBase & {
   workspaceLabels: TranslationResourcesBase["workspaceLabels"] & {
     manage: TranslationResourcesBase["workspaceLabels"]["manage"] &
       Partial<Record<LabelDeletePluralKey, string>>;
+  };
+  settings: TranslationResourcesBase["settings"] & {
+    host: TranslationResourcesBase["settings"]["host"] & {
+      orchestrationTeams: TranslationResourcesBase["settings"]["host"]["orchestrationTeams"] & {
+        enabled: TranslationResourcesBase["settings"]["host"]["orchestrationTeams"]["enabled"] &
+          Partial<Record<OrchestrationTeamsHintPluralKey, string>>;
+      };
+    };
   };
   onboarding: TranslationResourcesBase["onboarding"] & {
     setup: TranslationResourcesBase["onboarding"]["setup"] & {

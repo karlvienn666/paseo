@@ -188,7 +188,11 @@ export interface DraftAgentControlsProps {
   modelSelectorProviders: ProviderSelectorProvider[];
   isAllModelsLoading: boolean;
   /** `false` when the provider is unknown or not ready. */
-  onSelectProviderAndModel: (provider: AgentProvider, modelId: string) => boolean;
+  onSelectProviderAndModel: (
+    provider: AgentProvider,
+    modelId: string,
+    thinkingOptionId?: string,
+  ) => boolean;
   thinkingOptions: NonNullable<AgentModelDefinition["thinkingOptions"]>;
   selectedThinkingOptionId: string;
   onSelectThinkingOption: (thinkingOptionId: string) => void;
@@ -1452,27 +1456,35 @@ export const AgentControls = memo(function AgentControls({
   );
 
   const handleSelectProviderAndModel = useCallback(
-    (nextProvider: string, modelId: string) => {
+    (nextProvider: string, modelId: string, thinkingOptionId?: string) => {
       if (!agentProvider) return;
       if (nextProvider === agentProvider && !isStagedProviderSwitchInFlight(serverId, agentId)) {
         clearStagedProviderSwitch(serverId, agentId);
         const liveModelId = agent?.runtimeModelId ?? agent?.model ?? null;
-        if (modelId && modelId !== liveModelId) {
+        if (thinkingOptionId) {
+          const target = { serverId, agentId, expectedProvider: agentProvider };
+          const applyPreset = async () => {
+            if (modelId !== liveModelId && !(await setLiveAgentModel({ ...target, modelId })))
+              return;
+            const notice = await setLiveAgentThinkingOption({ ...target, thinkingOptionId });
+            showProviderNoticeToast(toast, notice);
+          };
+          void applyPreset().catch((error) => toast.error(toErrorMessage(error)));
+        } else if (modelId && modelId !== liveModelId) {
           applyLiveModel(modelId);
         }
         return;
       }
       if (!supportsProviderSwitching) return;
-      useStagedProviderSwitchStore.getState().stage(
-        serverId,
-        agentId,
-        buildStagedProviderSwitchDraft({
+      useStagedProviderSwitchStore.getState().stage(serverId, agentId, {
+        ...buildStagedProviderSwitchDraft({
           nextProvider,
           modelId,
           snapshotEntries,
           providerPreferences: preferences.providerPreferences,
         }),
-      );
+        ...(thinkingOptionId ? { thinkingOptionId } : {}),
+      });
     },
     [
       agent?.model,
@@ -1484,6 +1496,7 @@ export const AgentControls = memo(function AgentControls({
       serverId,
       snapshotEntries,
       supportsProviderSwitching,
+      toast,
     ],
   );
 

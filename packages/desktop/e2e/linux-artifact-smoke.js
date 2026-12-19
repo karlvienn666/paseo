@@ -5,6 +5,10 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { smokePackagedDesktopApp } = require("./packaged-app-smoke.js");
 
+// deb and rpm install under /opt/${sanitizedProductName} (scripts/linux-sandbox/after-install.tpl).
+const builderConfig = fs.readFileSync(path.join(__dirname, "..", "electron-builder.yml"), "utf8");
+const INSTALL_DIR = `/opt/${/^productName:\s*(\S+)\s*$/m.exec(builderConfig)[1]}`;
+
 async function main() {
   if (process.getuid() === 0) throw new Error("Launch the smoke as an unprivileged user");
   const release = path.resolve(process.argv[2]);
@@ -28,11 +32,11 @@ async function main() {
 
     if (!portableOnly) {
       process.env.PASEO_DESKTOP_SMOKE_ARTIFACT_DIR = path.join(artifactRoot, "installed");
-      const helper = fs.statSync("/opt/Paseo/chrome-sandbox");
+      const helper = fs.statSync(path.join(INSTALL_DIR, "chrome-sandbox"));
       if (helper.uid !== 0 || (helper.mode & 0o7777) !== 0o4755) {
         throw new Error("Installed native package did not provide a root-owned 4755 helper");
       }
-      await smokePackagedDesktopApp({ appPath: "/opt/Paseo", expectedSandbox: true });
+      await smokePackagedDesktopApp({ appPath: INSTALL_DIR, expectedSandbox: true });
       if (installedOnly) return;
     }
 
