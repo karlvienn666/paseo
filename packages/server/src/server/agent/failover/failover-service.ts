@@ -345,7 +345,6 @@ export class ProviderFailoverService {
       takeoverContext,
       trigger,
       reason,
-      publishPromptBeforeTurnStart: true,
     });
 
     if (result.disposition === "turn_started") {

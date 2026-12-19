@@ -98,6 +98,47 @@ export interface MobileModelPage {
   reset: () => void;
 }
 
+function activateOrchestrationItem(
+  item: Extract<
+    ReturnType<typeof getMobileModelNavigableItems>[number],
+    { kind: "orchestrationPreset" | "createOrchestration" }
+  >,
+  actions: ModelPickerActions,
+): boolean {
+  if (item.kind === "orchestrationPreset") {
+    if (!actions.onSelectOrchestration) return false;
+    actions.onSelectOrchestration(item.preset.id);
+    return true;
+  }
+  if (!actions.onCreateOrchestration) return false;
+  actions.onCreateOrchestration();
+  return true;
+}
+
+function activateNavigableItem(
+  item: NonNullable<ReturnType<typeof getMobileModelNavigableItems>[number]>,
+  page: MobileModelPage,
+  actions: ModelPickerActions,
+): boolean {
+  switch (item.kind) {
+    case "model":
+      actions.onSelect(item.row.provider, item.row.modelId);
+      return true;
+    case "profile":
+      actions.onApplyProfile?.(item.profile.id);
+      return true;
+    case "fold":
+      page.dispatch({ kind: "toggleFold", providerId: item.providerId, expanded: !item.expanded });
+      return true;
+    case "orchestrationPreset":
+    case "createOrchestration":
+      return activateOrchestrationItem(item, actions);
+    case "createProfile":
+      actions.onEditProfiles?.();
+      return true;
+  }
+}
+
 /** Handles ArrowUp, ArrowDown, and Enter against the current model page projection. */
 export function handleMobileModelPageKeyDown(
   page: MobileModelPage,
@@ -121,20 +162,7 @@ export function handleMobileModelPageKeyDown(
     page.activeKey ?? (page.projection.kind === "search" ? (items[0]?.key ?? null) : null);
   const item = targetKey === null ? undefined : items.find((entry) => entry.key === targetKey);
   if (!item) return false;
-  switch (item.kind) {
-    case "model":
-      actions.onSelect(item.row.provider, item.row.modelId);
-      return true;
-    case "profile":
-      actions.onApplyProfile?.(item.profile.id);
-      return true;
-    case "fold":
-      page.dispatch({ kind: "toggleFold", providerId: item.providerId, expanded: !item.expanded });
-      return true;
-    case "createProfile":
-      actions.onEditProfiles?.();
-      return true;
-  }
+  return activateNavigableItem(item, page, actions);
 }
 
 export function useMobileModelPage(input: {
