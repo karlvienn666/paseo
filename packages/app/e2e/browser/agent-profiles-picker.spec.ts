@@ -48,9 +48,12 @@ const PROFILE_SUMMARY = "Mock Load Test · One minute stream · Approval test";
 
 // Isolate this suite to the sole mock provider so it tests single-provider picker
 // behavior deterministically regardless of which CLIs are installed on the host.
+// Orchestration is off too: when on, its rail entry turns the picker into two panes
+// once the host config loads, which races the single-pane assertions.
 test.use({
   e2eDaemonConfig: {
     version: 1,
+    daemon: { orchestration: { enabled: false } },
     agents: {
       providers: {
         claude: { enabled: false },
