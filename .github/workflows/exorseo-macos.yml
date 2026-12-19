@@ -4,11 +4,11 @@ name: Exorseo macOS build (unsigned)
 # Apple Developer account, and uploads it as a workflow artifact. Nothing is published
 # to Releases, so installed apps' auto-updaters don't see it.
 #
-# Run it by pushing to build/macos, or from Actions → "Exorseo macOS build" → Run workflow.
+# Run it by pushing to build/macos or a build/macos-* branch, or from Actions → "Exorseo macOS build" → Run workflow.
 
 on:
   push:
-    branches: [build/macos]
+    branches: [build/macos, "build/macos-*"]
   workflow_dispatch:
 
 concurrency:
