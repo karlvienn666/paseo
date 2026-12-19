@@ -11,7 +11,11 @@ import {
   readChatOrchestration,
 } from "./model";
 
-type SelectProviderAndModel = (provider: string, modelId: string) => unknown;
+type SelectProviderAndModel = (
+  provider: string,
+  modelId: string,
+  thinkingOptionId?: string,
+) => unknown;
 
 /** What a model picker needs to offer orchestration presets. Absent when unavailable. */
 export interface OrchestrationPickerControl {
@@ -84,7 +88,8 @@ async function applyLivePreset(input: {
     labels: presetLabels(input.preset, input.presets),
   });
   const { provider, model } = input.preset.orchestrator;
-  if (model) input.selectProviderAndModel(provider, model);
+  if (model)
+    input.selectProviderAndModel(provider, model, input.preset.orchestrator.thinkingOptionId);
 }
 
 /** Orchestration for a live chat: its team lives in the agent's labels. */
@@ -147,7 +152,7 @@ export function useDraftOrchestrationControl(input: {
         if (!preset) return;
         setLabels(key, presetLabels(preset, host.presets));
         const { provider, model } = preset.orchestrator;
-        if (model) selectProviderAndModel(provider, model);
+        if (model) selectProviderAndModel(provider, model, preset.orchestrator.thinkingOptionId);
       },
       onSavePreset: host.onSavePreset,
       onDeletePreset: host.onDeletePreset,

@@ -21,6 +21,7 @@ export interface ProviderSelectionModelRow {
   providerLabel: string;
   modelId: string;
   modelLabel: string;
+  thinkingOptions?: AgentModelDefinition["thinkingOptions"];
   description?: string;
   isDefault?: boolean;
   /** A previous release, folded behind the current models. */
@@ -69,6 +70,7 @@ function buildModelRows(
     providerLabel,
     modelId: model.id,
     modelLabel: model.label,
+    ...(model.thinkingOptions?.length ? { thinkingOptions: model.thinkingOptions } : {}),
     description: model.description ?? model.id,
     isDefault: model.isDefault,
     ...(model.legacy ? { legacy: true } : {}),
