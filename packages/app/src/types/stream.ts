@@ -1786,6 +1786,29 @@ function reduceTimelineCompaction(
   return [...state, compaction];
 }
 
+function buildProviderSwitchMarker(
+  id: string,
+  item: Extract<AgentTimelineItem, { type: "provider_switch" }>,
+  timestamp: Date,
+  timelineCursor?: TimelinePosition,
+): ProviderSwitchItem {
+  return {
+    kind: "provider_switch",
+    id,
+    ...(timelineCursor ? { timelineCursor } : {}),
+    timestamp,
+    fromProvider: item.fromProvider,
+    toProvider: item.toProvider,
+    ...(item.fromModel !== undefined ? { fromModel: item.fromModel } : {}),
+    ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
+    ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
+    ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
+    ...(item.trigger !== undefined ? { trigger: item.trigger } : {}),
+    ...(item.reason !== undefined ? { reason: item.reason } : {}),
+    context: item.context,
+  };
+}
+
 function reduceTimelineProviderSwitch(
   state: StreamItem[],
   item: Extract<AgentTimelineItem, { type: "provider_switch" }>,
@@ -1826,39 +1849,11 @@ function reduceTimelineProviderSwitch(
   );
   if (pendingIndex >= 0) {
     const existing = state[pendingIndex] as ProviderSwitchItem;
-    const upgraded: ProviderSwitchItem = {
-      kind: "provider_switch",
-      id: existing.id,
-      ...(timelineCursor ? { timelineCursor } : {}),
-      timestamp,
-      fromProvider: item.fromProvider,
-      toProvider: item.toProvider,
-      ...(item.fromModel !== undefined ? { fromModel: item.fromModel } : {}),
-      ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
-      ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
-      ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
-      ...(item.trigger !== undefined ? { trigger: item.trigger } : {}),
-      ...(item.reason !== undefined ? { reason: item.reason } : {}),
-      context: item.context,
-    };
+    const upgraded = buildProviderSwitchMarker(existing.id, item, timestamp, timelineCursor);
     return [...state.slice(0, pendingIndex), upgraded, ...state.slice(pendingIndex + 1)];
   }
 
-  const marker: ProviderSwitchItem = {
-    kind: "provider_switch",
-    id: switchId,
-    ...(timelineCursor ? { timelineCursor } : {}),
-    timestamp,
-    fromProvider: item.fromProvider,
-    toProvider: item.toProvider,
-    ...(item.fromModel !== undefined ? { fromModel: item.fromModel } : {}),
-    ...(item.toModel !== undefined ? { toModel: item.toModel } : {}),
-    ...(item.fromSessionId !== undefined ? { fromSessionId: item.fromSessionId } : {}),
-    ...(item.toSessionId !== undefined ? { toSessionId: item.toSessionId } : {}),
-    ...(item.trigger !== undefined ? { trigger: item.trigger } : {}),
-    ...(item.reason !== undefined ? { reason: item.reason } : {}),
-    context: item.context,
-  };
+  const marker = buildProviderSwitchMarker(switchId, item, timestamp, timelineCursor);
 
   // Defense in depth: if an unanchored optimistic user message is already at the tail,
   // place the committed switch marker directly above it so the marker never paints below it.

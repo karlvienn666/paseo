@@ -167,7 +167,7 @@ describe("native release version", () => {
     });
 
     const iosNightly = loadAppConfig({ config: { version: "0.21.3" } });
-    expect(iosNightly.name).toBe("Paseo");
+    expect(iosNightly.name).toBe("Exorseo");
     expect(iosNightly.version).toBe("0.999.0");
     expect(iosNightly.ios.bundleIdentifier).toBe("sh.paseo");
     expect(iosNightly.ios.buildNumber).toBe("2026121402");
@@ -189,7 +189,7 @@ describe("native release version", () => {
     expect(iosNightly.extra.nightlyVersion).toBe("0.21.4-nightly.20261214.3");
   });
 
-  it("builds Android Nightly app.config.js with sh.paseo.nightly, Paseo Nightly name, YYYYMMDDNN versionCode, and optional Firebase file", () => {
+  it("builds Android Nightly app.config.js with sh.paseo.nightly, Exorseo Nightly name, YYYYMMDDNN versionCode, and optional Firebase file", () => {
     withEnv({
       PASEO_ANDROID_NIGHTLY: "1",
       PASEO_NIGHTLY_VERSION: "0.21.4-nightly.20261214.1",
@@ -199,7 +199,7 @@ describe("native release version", () => {
     });
 
     const withoutFirebase = loadAppConfig({ config: { version: "0.21.3" } });
-    expect(withoutFirebase.name).toBe("Paseo Nightly");
+    expect(withoutFirebase.name).toBe("Exorseo Nightly");
     expect(withoutFirebase.version).toBe("0.21.4-nightly.20261214.1");
     expect(withoutFirebase.android.package).toBe("sh.paseo.nightly");
     expect(withoutFirebase.android.versionCode).toBe(2026121401);

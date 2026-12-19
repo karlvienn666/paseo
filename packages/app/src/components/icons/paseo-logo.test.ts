@@ -16,8 +16,7 @@ const CANONICAL_LOCKUP_SVG = readFileSync(
 const CANONICAL_LOCKUP_PATHS = [...CANONICAL_LOCKUP_SVG.matchAll(/<path d="([^"]+)"/g)].map(
   (match) => match[1],
 );
-const CANONICAL_LOCKUP_MARK_PATH = CANONICAL_LOCKUP_PATHS[0] ?? "";
-const CANONICAL_LOCKUP_WORDMARK_PATH = CANONICAL_LOCKUP_PATHS[1] ?? "";
+const LEGACY_PASEO_WORDMARK_PATH = CANONICAL_LOCKUP_PATHS[1] ?? "";
 
 async function renderWebProbe(contents: string) {
   const { outputFiles } = await build({
@@ -89,7 +88,7 @@ describe("PaseoLogo", () => {
     expect(rendered.dark).toContain('stroke="#eeeeee"');
   });
 
-  it("renders the canonical Paseo lockup (mark + outlined wordmark) and tracks theme foreground color", async () => {
+  it("renders the Exorseo lockup (canonical mark + Exorseo text wordmark) and tracks theme foreground color", async () => {
     const result = await renderWebProbe(`
       import React from "react";
       import { renderToStaticMarkup } from "react-dom/server";
@@ -118,19 +117,20 @@ describe("PaseoLogo", () => {
       dark: string;
     };
 
-    expect(CANONICAL_LOCKUP_MARK_PATH.length).toBeGreaterThan(0);
-    expect(CANONICAL_LOCKUP_WORDMARK_PATH.length).toBeGreaterThan(0);
+    expect(LEGACY_PASEO_WORDMARK_PATH.length).toBeGreaterThan(0);
     expect(rendered.explicit).toContain('height="22"');
-    expect(rendered.explicit).toContain('viewBox="0 0 580 144"');
-    expect(rendered.explicit).toContain(`d="${CANONICAL_LOCKUP_MARK_PATH}"`);
-    expect(rendered.explicit).toContain(`d="${CANONICAL_LOCKUP_WORDMARK_PATH}"`);
+    expect(rendered.explicit).toContain('width="22"');
+    expect(rendered.explicit).toContain('viewBox="0 0 700 700"');
+    expect(rendered.explicit).toContain(`d="${CANONICAL_PATH}"`);
+    expect(rendered.explicit).toContain("Exorseo</div>");
+    expect(rendered.explicit).not.toContain(`d="${LEGACY_PASEO_WORDMARK_PATH}"`);
     expect(rendered.explicit).toContain('stroke="#123456"');
-    expect(rendered.explicit).toContain('stroke-width="12.49"');
-    expect(rendered.explicit).toContain('fill="#123456"');
+    expect(rendered.explicit).toContain('stroke-width="50"');
+    expect(rendered.explicit).toContain("color:rgba(18,52,86,1.00)");
 
     expect(rendered.light).toContain('stroke="#111111"');
-    expect(rendered.light).toContain('fill="#111111"');
+    expect(rendered.light).toContain("color:rgba(17,17,17,1.00)");
     expect(rendered.dark).toContain('stroke="#eeeeee"');
-    expect(rendered.dark).toContain('fill="#eeeeee"');
+    expect(rendered.dark).toContain("color:rgba(238,238,238,1.00)");
   });
 });

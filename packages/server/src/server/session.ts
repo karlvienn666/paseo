@@ -1152,13 +1152,9 @@ export class Session {
     this.tunnelSession = createTunnelSession(options, this);
     this.mcpServerSession = createMcpServerSession(options, this);
     this.onMessage = onMessage;
-    this.onMessageToSource = onMessageToSource
-      ? (source, message) => this.observeSourceSend(() => onMessageToSource(source, message))
-      : null;
+    this.onMessageToSource = this.observeSourceSendCallback(onMessageToSource);
     this.onBinaryMessage = onBinaryMessage ?? null;
-    this.onBinaryMessageToSource = onBinaryMessageToSource
-      ? (source, frame) => this.observeSourceSend(() => onBinaryMessageToSource(source, frame))
-      : null;
+    this.onBinaryMessageToSource = this.observeSourceSendCallback(onBinaryMessageToSource);
     this.getTransportBufferedAmount = getTransportBufferedAmount ?? (() => 0);
     this.onLifecycleIntent = onLifecycleIntent ?? null;
     this.onWorkspaceArchiveUpdate = options.publishWorkspaceArchiveUpdates;
@@ -12208,6 +12204,13 @@ export class Session {
       return;
     }
     this.emitBinary(frame);
+  }
+
+  private observeSourceSendCallback<Payload>(
+    send: ((source: object, payload: Payload) => void | Promise<void>) | undefined,
+  ): ((source: object, payload: Payload) => Promise<void>) | null {
+    if (!send) return null;
+    return (source, payload) => this.observeSourceSend(() => send(source, payload));
   }
 
   private observeSourceSend(send: () => void | Promise<void>): Promise<void> {

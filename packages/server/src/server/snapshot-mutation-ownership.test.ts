@@ -2,6 +2,7 @@ import { DiffSubscriptions } from "./diff/index.js";
 import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import { createAgentMessageDeliveryStub } from "./test-utils/session-stubs.js";
 import {
+  asDaemonConfigStore,
   createMessageReceiptsStub,
   createTestCreationService,
   createTestProjectConfigResources,
@@ -117,6 +118,10 @@ describe("snapshot mutation ownership boundary", () => {
         agentMessages: createAgentMessageDeliveryStub(),
         creationService: createTestCreationService(),
         ...createTestProjectConfigResources(),
+        daemonConfigStore: asDaemonConfigStore({
+          get: () => ({ mcp: { injectIntoAgents: false }, providers: {} }),
+          onChange: () => () => {},
+        }),
         clientId: "test-client",
         permissions: OWNER_PERMISSIONS,
         onMessage,

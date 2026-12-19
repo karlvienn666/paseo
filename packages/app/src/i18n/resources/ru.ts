@@ -3694,9 +3694,13 @@ export const ru: TranslationResources = {
         enabled: {
           title: "Enable orchestration",
           hint_one:
-            "Show Orchestration in the chat model picker. {{count}} saved orchestration; create and edit them from the model picker.",
+            "Показывать Orchestration в выборе модели чата. {{count}} сохранённая оркестрация; создавайте и редактируйте их в выборе модели.",
+          hint_few:
+            "Показывать Orchestration в выборе модели чата. {{count}} сохранённые оркестрации; создавайте и редактируйте их в выборе модели.",
+          hint_many:
+            "Показывать Orchestration в выборе модели чата. {{count}} сохранённых оркестраций; создавайте и редактируйте их в выборе модели.",
           hint_other:
-            "Show Orchestration in the chat model picker. {{count}} saved orchestrations; create and edit them from the model picker.",
+            "Показывать Orchestration в выборе модели чата. {{count}} сохранённой оркестрации; создавайте и редактируйте их в выборе модели.",
           blocked:
             "On, but Agent tools → Orchestration is off, so agents can't delegate. Turn that on too.",
         },
