@@ -6,8 +6,8 @@ import {
   type ManagedAgent,
 } from "./agent-manager.js";
 import type { StoredAgentRecord } from "./agent-storage.js";
-import type { AgentProvider, AgentProviderNotice } from "./agent-sdk-types.js";
 import { orchestrationSwitchLabels } from "./orchestration/orchestrator-session.js";
+import type { DaemonCaller } from "../authorization/index.js";
 
 export type LifecycleAgentSnapshot = Pick<
   ManagedAgent,
@@ -18,11 +18,12 @@ export interface LifecycleAgentManager {
   getAgent(agentId: string): LifecycleAgentSnapshot | null;
   hasInFlightRun(agentId: string): boolean;
   cancelAgentRun(agentId: string): Promise<AgentRunCancellationResult>;
+  stopPendingResume(agentId: string): Promise<void>;
   archiveAgentForClient(
     agentId: string,
-    options?: { actorAgentId?: string },
+    options?: { actorAgentId?: string; caller?: DaemonCaller },
   ): Promise<{ archivedAt: string }>;
-  closeAgent(agentId: string): Promise<void>;
+  closeAgent(agentId: string, options?: { caller?: DaemonCaller }): Promise<void>;
   setLabels(agentId: string, labels: Record<string, string>): Promise<void>;
   detachAgent(agentId: string): Promise<{
     record: StoredAgentRecord;
@@ -30,11 +31,6 @@ export interface LifecycleAgentManager {
     previousParentAgentId: string | null;
   }>;
   notifyAgentState(agentId: string): void;
-  setAgentMode(
-    agentId: string,
-    modeId: string,
-    options?: { expectedProvider?: AgentProvider },
-  ): Promise<AgentProviderNotice | null>;
   updateAgentMetadata(
     agentId: string,
     updates: {
@@ -60,6 +56,7 @@ export async function cancelAgentRunCommand(
   agentId: string,
 ): Promise<{ cancelled: boolean }> {
   const { agentManager, agentStorage, logger } = dependencies;
+  await agentManager.stopPendingResume(agentId);
   const agent = agentManager.getAgent(agentId);
   if (!agent) {
     const record = await agentStorage.get(agentId);
@@ -111,12 +108,12 @@ export interface ArchiveAgentResult {
 export async function archiveAgentCommand(
   dependencies: AgentLifecycleCommandDependencies,
   agentId: string,
-  options?: { actorAgentId?: string },
+  options?: { actorAgentId?: string; caller?: DaemonCaller },
 ): Promise<ArchiveAgentResult> {
-  const { archivedAt } = options?.actorAgentId
-    ? await dependencies.agentManager.archiveAgentForClient(agentId, {
-        actorAgentId: options.actorAgentId,
-      })
+  const archiveOptions =
+    options?.actorAgentId !== undefined || options?.caller !== undefined ? options : undefined;
+  const { archivedAt } = archiveOptions
+    ? await dependencies.agentManager.archiveAgentForClient(agentId, archiveOptions)
     : await dependencies.agentManager.archiveAgentForClient(agentId);
   const record = await dependencies.agentStorage.get(agentId);
   return { agentId, archivedAt, record };
@@ -125,8 +122,13 @@ export async function archiveAgentCommand(
 export async function closeAgentCommand(
   dependencies: Pick<AgentLifecycleCommandDependencies, "agentManager">,
   agentId: string,
+  options?: { caller?: DaemonCaller },
 ): Promise<void> {
-  await dependencies.agentManager.closeAgent(agentId);
+  await dependencies.agentManager.stopPendingResume(agentId);
+  await dependencies.agentManager.closeAgent(
+    agentId,
+    options?.caller ? { caller: options.caller } : undefined,
+  );
 }
 
 export interface UpdateAgentResult {
@@ -188,20 +190,4 @@ export async function detachAgentCommand(
     agentId,
     ...result,
   };
-}
-
-export async function setAgentModeCommand(
-  dependencies: Pick<AgentLifecycleCommandDependencies, "agentManager">,
-  input: {
-    agentId: string;
-    modeId: string;
-    expectedProvider?: AgentProvider;
-  },
-): Promise<{ modeId: string; notice: AgentProviderNotice | null }> {
-  const notice = await dependencies.agentManager.setAgentMode(
-    input.agentId,
-    input.modeId,
-    input.expectedProvider ? { expectedProvider: input.expectedProvider } : undefined,
-  );
-  return { modeId: input.modeId, notice };
 }
