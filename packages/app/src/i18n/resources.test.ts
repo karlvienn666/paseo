@@ -369,6 +369,7 @@ describe("translation resources", () => {
         "mcpServer.connect.url",
         "mcpServer.urls.customUrlPlaceholder",
         "message.backgroundWork.shell",
+        "modelSelector.orchestration.triggerLabel",
         "newWorkspace.worktreePicker.title",
         "onboarding.setup.steps.phone.appStore",
         "onboarding.setup.steps.phone.googlePlay",
