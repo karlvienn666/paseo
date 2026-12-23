@@ -201,6 +201,7 @@ export function resolveSelectedModelLabel(input: {
   isLoading: boolean;
 }): string {
   const selectedProvider = input.selectedProvider.trim();
+  const selectedModel = input.selectedModel.trim();
   if (!selectedProvider) {
     return input.isLoading
       ? i18n.t("providerSelection.loading")
@@ -209,11 +210,17 @@ export function resolveSelectedModelLabel(input: {
 
   const provider = input.providers.find((entry) => entry.id === selectedProvider);
   if (!provider) {
+    if (selectedModel) {
+      return selectedModel;
+    }
     return input.isLoading
       ? i18n.t("providerSelection.loading")
       : i18n.t("providerSelection.selectModel");
   }
   if (provider.modelSelection.kind === "loading") {
+    if (selectedModel) {
+      return selectedModel;
+    }
     return i18n.t("providerSelection.loading");
   }
   if (provider.modelSelection.kind === "error") {
@@ -223,8 +230,7 @@ export function resolveSelectedModelLabel(input: {
     return i18n.t("providerSelection.selectModel");
   }
 
-  const model = provider.modelSelection.rows.find((entry) => entry.modelId === input.selectedModel);
-  const selectedModel = input.selectedModel.trim();
+  const model = provider.modelSelection.rows.find((entry) => entry.modelId === selectedModel);
   if (!model && selectedModel) {
     return selectedModel;
   }
