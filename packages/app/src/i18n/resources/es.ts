@@ -3906,6 +3906,60 @@ export const es: TranslationResources = {
     providers: {
       title: "Proveedores",
       addProvider: "Agregar proveedor",
+      addAccount: {
+        sectionTitle: "Agregar cuenta",
+        detailSectionTitle: "Cuentas",
+        claudeRowLabel: "Cuenta de Claude",
+        codexRowLabel: "Cuenta de Codex",
+        opencodeRowLabel: "Cuenta de OpenCode",
+        claudeRowHint: "Inicio de sesión separado (CLAUDE_CONFIG_DIR)",
+        codexRowHint: "Inicio de sesión separado (CODEX_HOME)",
+        opencodeRowHint: "Inicio de sesión separado (carpetas XDG aisladas y servidor propio)",
+        addBaseAccount: "Agregar cuenta de {{base}}",
+        catalogSectionTitle: "Catálogo",
+        noMatchingEntries: "No hay cuentas ni proveedores coincidentes para agregar.",
+        title: "Agregar cuenta",
+        addedTitle: "Cuenta agregada",
+        baseProviderSection: "Proveedor base",
+        accountSection: "Cuenta",
+        labelField: "Etiqueta visible",
+        labelPlaceholder: "Trabajo de Claude",
+        idField: "ID del proveedor",
+        idHint: "Debe coincidir con ^[a-z][a-z0-9-]*$ y ser único.",
+        descriptionField: "Descripción (opcional)",
+        descriptionPlaceholder: "Inicio de sesión de trabajo",
+        configDirField: "Carpeta de configuración",
+        configDirHint:
+          "Ruta absoluta de la carpeta en este host para este inicio de sesión y sus sesiones.",
+        envPreviewSection: "Vista previa de variables de entorno",
+        homeUntouchedHint:
+          "HOME no se establece ni se sobrescribe (las rutas del llavero del sistema se mantienen intactas).",
+        opencodeOwnedHint:
+          "Ejecuta su propio servidor OpenCode aislado (propio), no el servicio global.",
+        saveAccount: "Guardar cuenta",
+        saving: "Guardando...",
+        readyTitle: '"{{label}}" ({{id}}) está lista.',
+        readyDescription:
+          "Se agregó a Proveedores y al selector de modelos; no hace falta reiniciar el daemon.",
+        signInSection: "Iniciar sesión (una vez)",
+        signInHint:
+          "Esta cuenta tiene su propia carpeta de inicio de sesión aislada ({{folder}}). Ejecuta esto una vez en el host para iniciar sesión sin compartir credenciales con otras cuentas.",
+        shellPowerShell: "Windows PowerShell",
+        shellPosix: "Shell POSIX (bash / zsh)",
+        copyCommand: "Copiar comando",
+        openAccount: "Abrir cuenta",
+        errors: {
+          labelRequired: "Ingresa una etiqueta visible.",
+          idRequired: "Ingresa un ID de proveedor.",
+          idPattern:
+            "ID no válido: usa letras minúsculas, números y guiones, empezando con una letra (^[a-z][a-z0-9-]*$).",
+          idInUse: '"{{id}}" ya es un ID de proveedor. Elige otro diferente.',
+          configDirRequired: "Ingresa la ruta de una carpeta de configuración aislada.",
+          configDirNotAbsolute:
+            "Ingresa una ruta absoluta (p. ej. C:\\Users\\you\\.claude-work o /Users/you/.claude-work). El daemon no expande ~ en las variables de entorno del proveedor.",
+          unsupportedBase: "Elige Claude, Codex u OpenCode como proveedor base.",
+        },
+      },
       list: {
         add: "Proveedor",
         updatingTo: "Actualizando a {{version}}...",

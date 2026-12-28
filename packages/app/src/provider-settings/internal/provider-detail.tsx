@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ProviderInstallationSection } from "@/components/provider-installation-section";
 import { useProviderInstallation } from "@/components/provider-installation";
 import {
+  SettingsAddRow,
   SettingsCard,
   SettingsDetailRow,
   SettingsRow,
@@ -13,10 +14,19 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { readAcpProviderInstallGuide } from "@/hooks/use-acp-provider-catalog";
+import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
+import { openProviderSettings } from "@/navigation/settings-navigation";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { settingsStyles } from "@/styles/settings";
 import { openExternalUrl } from "@/utils/open-external-url";
+import {
+  isAccountBaseId,
+  listDerivedAccountsForBase,
+  type AccountBaseId,
+  type DerivedAccount,
+} from "./account-config";
+import { AddAccountSheet } from "./add-account-sheet";
 import {
   readDetailPresence,
   readDetailSections,
@@ -25,9 +35,16 @@ import {
 } from "./detail-sections";
 import { DiagnosticSheet } from "./diagnostic-sheet";
 import { useProviderConfigActions, type ProviderEntry } from "./provider-config";
+import { ProviderGlyph } from "./provider-glyph";
 import { ProviderModels } from "./provider-models";
 import { ProviderNotice } from "./provider-notice";
 import { ProviderRefreshButton, useCheckedLabel, type ProviderRefresh } from "./provider-refresh";
+
+const ACCOUNT_BASE_BRAND_LABELS: Record<AccountBaseId, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  opencode: "OpenCode",
+};
 
 export interface ProviderDetailState {
   provider: string;
@@ -89,21 +106,42 @@ export function useProviderDetail({
 export function ProviderDetail({
   serverId,
   detail,
+  onOpenProvider,
 }: {
   serverId: string;
   detail: ProviderDetailState;
+  onOpenProvider?: (providerId: string) => void;
 }) {
+  const { t } = useTranslation();
   const { provider, presence, label } = detail;
   const { refresh, isRefreshing } = useProvidersSnapshot(serverId);
+  const { config } = useDaemonConfig(serverId);
   const installation = useProviderInstallation({ serverId, provider, visible: true });
+  const [addAccountOpen, setAddAccountOpen] = useState(false);
   const refreshInstallation = installation.refresh;
   const handleRefresh = useCallback(() => {
     void refresh([provider]);
     refreshInstallation();
   }, [provider, refresh, refreshInstallation]);
+  const openAddAccount = useCallback(() => setAddAccountOpen(true), []);
+  const closeAddAccount = useCallback(() => setAddAccountOpen(false), []);
+  const handleOpenProvider = useCallback(
+    (providerId: string) => {
+      if (onOpenProvider) {
+        onOpenProvider(providerId);
+      } else {
+        openProviderSettings(serverId, providerId);
+      }
+    },
+    [onOpenProvider, serverId],
+  );
   if (presence.kind !== "found") return <AbsentProvider presence={presence} />;
 
   const entry = presence.entry;
+  const accountBase = isAccountBaseId(entry.provider) ? entry.provider : null;
+  const derivedAccounts = accountBase
+    ? listDerivedAccountsForBase(config?.providers, accountBase)
+    : [];
   const shownInstallation = readShownInstallation({
     entry,
     installation: installation.state,
@@ -122,6 +160,38 @@ export function ProviderDetail({
     <View testID="provider-detail">
       {sections.error !== null ? <ProviderErrorAlert label={label} error={sections.error} /> : null}
       <EnabledCard serverId={serverId} entry={entry} />
+      {accountBase ? (
+        <SettingsSection
+          title={t("settings.providers.addAccount.detailSectionTitle")}
+          testID="base-accounts-section"
+        >
+          <SettingsCard>
+            {derivedAccounts.map((derived) => (
+              <DerivedAccountRow
+                key={derived.id}
+                serverId={serverId}
+                base={accountBase}
+                derived={derived}
+                onOpen={handleOpenProvider}
+              />
+            ))}
+            <SettingsAddRow
+              label={t("settings.providers.addAccount.addBaseAccount", {
+                base: ACCOUNT_BASE_BRAND_LABELS[accountBase],
+              })}
+              onPress={openAddAccount}
+              testID="provider-detail-add-account"
+            />
+          </SettingsCard>
+          <AddAccountSheet
+            serverId={serverId}
+            visible={addAccountOpen}
+            initialBase={accountBase}
+            onClose={closeAddAccount}
+            onOpenAccount={handleOpenProvider}
+          />
+        </SettingsSection>
+      ) : null}
       <ProviderInstallationSection
         state={shownInstallation}
         updates={installation.updates}
@@ -190,6 +260,33 @@ function EnabledCard({ serverId, entry }: { serverId: string; entry: ProviderEnt
         />
       </SettingsCard>
     </View>
+  );
+}
+
+function DerivedAccountRow({
+  serverId,
+  base,
+  derived,
+  onOpen,
+}: {
+  serverId: string;
+  base: AccountBaseId;
+  derived: DerivedAccount;
+  onOpen: (providerId: string) => void;
+}) {
+  const leading = useMemo(
+    () => <ProviderGlyph serverId={serverId} provider={base} />,
+    [base, serverId],
+  );
+  const handlePress = useCallback(() => onOpen(derived.id), [derived.id, onOpen]);
+  return (
+    <SettingsDetailRow
+      leading={leading}
+      label={derived.label}
+      summary={derived.id}
+      onPress={handlePress}
+      testID={`derived-account-row-${derived.id}`}
+    />
   );
 }
 

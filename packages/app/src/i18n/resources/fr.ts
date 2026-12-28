@@ -3978,6 +3978,60 @@ export const fr: TranslationResources = {
     providers: {
       title: "Fournisseurs",
       addProvider: "Ajouter un fournisseur",
+      addAccount: {
+        sectionTitle: "Ajouter un compte",
+        detailSectionTitle: "Comptes",
+        claudeRowLabel: "Compte Claude",
+        codexRowLabel: "Compte Codex",
+        opencodeRowLabel: "Compte OpenCode",
+        claudeRowHint: "Connexion séparée (CLAUDE_CONFIG_DIR)",
+        codexRowHint: "Connexion séparée (CODEX_HOME)",
+        opencodeRowHint: "Connexion séparée (dossiers XDG isolés et serveur dédié)",
+        addBaseAccount: "Ajouter un compte {{base}}",
+        catalogSectionTitle: "Catalogue",
+        noMatchingEntries: "Aucun compte ni fournisseur correspondant à ajouter.",
+        title: "Ajouter un compte",
+        addedTitle: "Compte ajouté",
+        baseProviderSection: "Fournisseur de base",
+        accountSection: "Compte",
+        labelField: "Libellé affiché",
+        labelPlaceholder: "Travail Claude",
+        idField: "ID du fournisseur",
+        idHint: "Doit correspondre à ^[a-z][a-z0-9-]*$ et être unique.",
+        descriptionField: "Description (facultative)",
+        descriptionPlaceholder: "Connexion professionnelle",
+        configDirField: "Dossier de configuration",
+        configDirHint:
+          "Chemin absolu du dossier sur cet hôte pour cette connexion et ses sessions.",
+        envPreviewSection: "Aperçu des variables d’environnement",
+        homeUntouchedHint:
+          "HOME n’est ni défini ni remplacé (les chemins du trousseau système restent intacts).",
+        opencodeOwnedHint:
+          "Exécute son propre serveur OpenCode isolé (dédié), pas le service global.",
+        saveAccount: "Enregistrer le compte",
+        saving: "Enregistrement…",
+        readyTitle: '"{{label}}" ({{id}}) est prêt.',
+        readyDescription:
+          "Ajouté aux fournisseurs et au sélecteur de modèle — aucun redémarrage du daemon nécessaire.",
+        signInSection: "Se connecter (une seule fois)",
+        signInHint:
+          "Ce compte dispose de son propre dossier de connexion isolé ({{folder}}). Exécutez ceci une fois sur l’hôte pour vous connecter sans partager vos identifiants avec d’autres comptes.",
+        shellPowerShell: "Windows PowerShell",
+        shellPosix: "Shell POSIX (bash / zsh)",
+        copyCommand: "Copier la commande",
+        openAccount: "Ouvrir le compte",
+        errors: {
+          labelRequired: "Saisissez un libellé affiché.",
+          idRequired: "Saisissez un ID de fournisseur.",
+          idPattern:
+            "ID invalide : utilisez des lettres minuscules, des chiffres et des tirets, en commençant par une lettre (^[a-z][a-z0-9-]*$).",
+          idInUse: '"{{id}}" est déjà un ID de fournisseur. Choisissez-en un autre.',
+          configDirRequired: "Saisissez le chemin d’un dossier de configuration isolé.",
+          configDirNotAbsolute:
+            "Saisissez un chemin absolu (ex. C:\\Users\\you\\.claude-work ou /Users/you/.claude-work). Le daemon ne développe pas ~ dans les variables d’environnement du fournisseur.",
+          unsupportedBase: "Choisissez Claude, Codex ou OpenCode comme fournisseur de base.",
+        },
+      },
       list: {
         add: "Fournisseur",
         updatingTo: "Mise à jour vers {{version}}…",

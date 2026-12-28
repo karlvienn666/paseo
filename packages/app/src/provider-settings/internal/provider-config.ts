@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
+import type { MutableDaemonConfigPatch } from "@getpaseo/protocol/messages";
 import { useToast } from "@/contexts/toast-api-context";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import {
@@ -33,6 +34,8 @@ export interface ProviderConfigActions {
   addingProviderId: string | null;
   /** Writes a catalog provider to config and probes it; resolves true once it is listed. */
   add: (entry: AcpProviderCatalogItem) => Promise<boolean>;
+  /** Writes a derived account to config and refreshes it; resolves true once it is listed. */
+  addAccount: (patch: MutableDaemonConfigPatch, providerId: string) => Promise<boolean>;
 }
 
 /** Writes a provider's Enabled flag, adds catalog providers and removes config-owned ones. */
@@ -139,6 +142,26 @@ export function useProviderConfigActions(serverId: string): ProviderConfigAction
     [patchConfig, refresh, serverId, toast],
   );
 
+  const addAccount = useCallback(
+    async (patch: MutableDaemonConfigPatch, providerId: string) => {
+      if (addingRef.current) return false;
+      addingRef.current = providerId;
+      setAddingProviderId(providerId);
+      try {
+        await patchConfig(patch);
+        await refresh([providerId]);
+        return true;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+        return false;
+      } finally {
+        if (addingRef.current === providerId) addingRef.current = null;
+        setAddingProviderId((current) => (current === providerId ? null : current));
+      }
+    },
+    [patchConfig, refresh, toast],
+  );
+
   return {
     togglingProviderId,
     setEnabled,
@@ -147,5 +170,6 @@ export function useProviderConfigActions(serverId: string): ProviderConfigAction
     remove,
     addingProviderId,
     add,
+    addAccount,
   };
 }

@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
+import { openProviderSettings } from "@/navigation/settings-navigation";
 import { ProviderDetail, useProviderDetail } from "./provider-detail";
 import { ProviderGlyph } from "./provider-glyph";
 import { OVERLAY_SHEET_FRAME, type ProviderSheetFrame } from "./sheet-frame";
@@ -22,6 +23,13 @@ export function ProviderDetailSheet({
   const { t } = useTranslation();
   const detail = useProviderDetail({ serverId, provider, onRemoved: onClose });
   const label = detail.label;
+  const handleOpenProvider = useCallback(
+    (id: string) => {
+      onClose();
+      openProviderSettings(serverId, id);
+    },
+    [onClose, serverId],
+  );
   const header = useMemo<SheetHeader>(
     () => ({
       title: label,
@@ -46,7 +54,7 @@ export function ProviderDetailSheet({
       desktopHeight={frame.desktopHeight}
       testID="provider-settings-sheet"
     >
-      <ProviderDetail serverId={serverId} detail={detail} />
+      <ProviderDetail serverId={serverId} detail={detail} onOpenProvider={handleOpenProvider} />
     </AdaptiveModalSheet>
   );
 }

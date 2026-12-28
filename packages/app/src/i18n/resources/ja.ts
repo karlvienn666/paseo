@@ -3869,6 +3869,61 @@ export const ja: TranslationResources = {
     providers: {
       title: "プロバイダー",
       addProvider: "プロバイダーを追加",
+      addAccount: {
+        sectionTitle: "アカウントを追加",
+        detailSectionTitle: "アカウント",
+        claudeRowLabel: "Claude アカウント",
+        codexRowLabel: "Codex アカウント",
+        opencodeRowLabel: "OpenCode アカウント",
+        claudeRowHint: "個別のログイン (CLAUDE_CONFIG_DIR)",
+        codexRowHint: "個別のログイン (CODEX_HOME)",
+        opencodeRowHint: "個別のログイン (分離された XDG ディレクトリと専用サーバー)",
+        addBaseAccount: "{{base}} アカウントを追加",
+        catalogSectionTitle: "カタログ",
+        noMatchingEntries: "追加できる一致するアカウントやプロバイダーはありません。",
+        title: "アカウントを追加",
+        addedTitle: "アカウントを追加しました",
+        baseProviderSection: "ベースプロバイダー",
+        accountSection: "アカウント",
+        labelField: "表示ラベル",
+        labelPlaceholder: "Claude 仕事用",
+        idField: "プロバイダー ID",
+        idHint: "^[a-z][a-z0-9-]*$ に一致し、一意である必要があります。",
+        descriptionField: "説明 (任意)",
+        descriptionPlaceholder: "仕事用ログイン",
+        configDirField: "設定フォルダー",
+        configDirHint: "このログインとそのセッションのための、このホスト上の絶対フォルダーパス。",
+        envPreviewSection: "環境変数のプレビュー",
+        homeUntouchedHint:
+          "HOME は設定も上書きもされません (システムのキーチェーンパスはそのまま維持されます)。",
+        opencodeOwnedHint:
+          "グローバルサービスではなく、独自の分離された OpenCode サーバー (専用) を実行します。",
+        saveAccount: "アカウントを保存",
+        saving: "保存中...",
+        readyTitle: '"{{label}}" ({{id}}) の準備ができました。',
+        readyDescription:
+          "プロバイダーとモデルピッカーに追加されました。デーモンの再起動は不要です。",
+        signInSection: "サインイン (初回のみ)",
+        signInHint:
+          "このアカウントには専用の分離されたログインフォルダー ({{folder}}) があります。他のアカウントと認証情報を共有せずにサインインするには、ホストでこれを一度実行してください。",
+        shellPowerShell: "Windows PowerShell",
+        shellPosix: "POSIX シェル (bash / zsh)",
+        copyCommand: "コマンドをコピー",
+        openAccount: "アカウントを開く",
+        errors: {
+          labelRequired: "表示ラベルを入力してください。",
+          idRequired: "プロバイダー ID を入力してください。",
+          idPattern:
+            "無効な ID です: 英小文字で始まり、英小文字・数字・ハイフンを使用してください (^[a-z][a-z0-9-]*$)。",
+          idInUse:
+            '"{{id}}" はすでにプロバイダー ID として使われています。別の ID を選んでください。',
+          configDirRequired: "分離された設定フォルダーのパスを入力してください。",
+          configDirNotAbsolute:
+            "絶対パスを入力してください (例: C:\\Users\\you\\.claude-work または /Users/you/.claude-work)。デーモンはプロバイダーの環境変数内の ~ を展開しません。",
+          unsupportedBase:
+            "ベースプロバイダーとして Claude、Codex、OpenCode のいずれかを選択してください。",
+        },
+      },
       list: {
         add: "プロバイダー",
         updatingTo: "{{version}} に更新中...",
