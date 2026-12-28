@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
 import { formatThinkingOptionLabel } from "@/agent-controls/labels";
 import { SelectField } from "@/components/ui/select-field";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import {
   getProviderModelRows,
   type ProviderSelectorProvider,
@@ -175,13 +176,15 @@ export function OrchestrationPresetEditor({
           label={t("modelSelector.orchestration.orchestrator")}
           hint={t("modelSelector.orchestration.orchestratorHint")}
         >
-          <RoleModel
-            providers={providers}
-            target={orchestrator}
-            onChange={setOrchestrator}
-            isLoading={isLoading}
-            serverId={serverId}
-          />
+          <View style={styles.roleCard}>
+            <RoleModel
+              providers={providers}
+              target={orchestrator}
+              onChange={setOrchestrator}
+              isLoading={isLoading}
+              serverId={serverId}
+            />
+          </View>
         </Field>
         <Field
           label={t("modelSelector.orchestration.team")}
@@ -226,7 +229,7 @@ function AddPresetButton({
   const { t } = useTranslation();
   const handlePress = useCallback(() => onAdd(preset.id), [onAdd, preset.id]);
   return (
-    <Button variant="ghost" size="sm" onPress={handlePress}>
+    <Button variant="outline" size="sm" onPress={handlePress}>
       {`${t("modelSelector.orchestration.addOrchestration")}: ✦ ${preset.name}`}
     </Button>
   );
@@ -246,6 +249,7 @@ function RoleModel({
   serverId: string | null;
 }) {
   const { t } = useTranslation();
+  const isCompact = useIsCompactFormFactor();
   const { provider = "", model = "", thinkingOptionId } = target;
   const entry = providers.find((candidate) => candidate.id === provider);
   const levels =
@@ -284,28 +288,33 @@ function RoleModel({
     [label, options, thinkingOptionId],
   );
   return (
-    <View style={styles.field}>
-      <CombinedModelSelector
-        providers={providers}
-        selectedProvider={provider}
-        selectedModel={model}
-        onSelect={selectModel}
-        isLoading={isLoading}
-        serverId={serverId}
-        desktopPlacement="bottom-start"
-      />
-      {levels?.length ? (
-        <SelectField
-          label={label}
-          title={label}
-          value={thinkingOptionId ?? ""}
-          selectedDisplay={selectedDisplay}
-          options={options}
-          onChange={selectLevel}
-          placeholder={label}
-          emptyText={t("settings.host.agentProfiles.noThinkingOptions")}
-          size="sm"
+    <View style={[styles.roleRow, isCompact && styles.roleRowCompact]}>
+      <View style={[styles.modelSlot, isCompact && styles.modelSlotCompact]}>
+        <CombinedModelSelector
+          providers={providers}
+          selectedProvider={provider}
+          selectedModel={model}
+          onSelect={selectModel}
+          isLoading={isLoading}
+          serverId={serverId}
+          desktopPlacement="bottom-start"
         />
+      </View>
+      {levels?.length ? (
+        <View style={styles.thinkingSlot}>
+          <SelectField
+            label={label}
+            title={label}
+            value={thinkingOptionId ?? ""}
+            selectedDisplay={selectedDisplay}
+            options={options}
+            onChange={selectLevel}
+            placeholder={label}
+            emptyText={t("settings.host.agentProfiles.noThinkingOptions")}
+            size="sm"
+            field={false}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -340,31 +349,33 @@ function MemberRow({
   const handleRemove = useCallback(() => onRemove(member.rowId), [member.rowId, onRemove]);
   const presetName = presets.find((entry) => entry.id === member.presetId)?.name ?? "?";
   return (
-    <View style={styles.member}>
-      <View style={styles.memberTarget}>
-        {member.kind === "preset" ? (
-          <Text style={styles.presetMember} numberOfLines={1}>{`✦ ${presetName}`}</Text>
-        ) : (
-          <RoleModel
-            providers={providers}
-            target={member}
-            onChange={handleModel}
-            isLoading={isLoading}
-            serverId={serverId}
-          />
-        )}
+    <View style={styles.memberCard}>
+      <View style={styles.memberTopRow}>
+        <View style={styles.memberTarget}>
+          {member.kind === "preset" ? (
+            <Text style={styles.presetMember} numberOfLines={1}>{`✦ ${presetName}`}</Text>
+          ) : (
+            <RoleModel
+              providers={providers}
+              target={member}
+              onChange={handleModel}
+              isLoading={isLoading}
+              serverId={serverId}
+            />
+          )}
+        </View>
+        <View style={styles.memberRemove}>
+          <Button variant="ghost" size="sm" onPress={handleRemove}>
+            {t("modelSelector.orchestration.remove")}
+          </Button>
+        </View>
       </View>
-      <View style={styles.memberNote}>
-        <FormTextInput
-          initialValue={member.note ?? ""}
-          onChangeText={handleNote}
-          placeholder={t("modelSelector.orchestration.useForPlaceholder")}
-          accessibilityLabel={t("modelSelector.orchestration.useFor")}
-        />
-      </View>
-      <Button variant="ghost" size="sm" onPress={handleRemove}>
-        {t("modelSelector.orchestration.remove")}
-      </Button>
+      <FormTextInput
+        initialValue={member.note ?? ""}
+        onChangeText={handleNote}
+        placeholder={t("modelSelector.orchestration.useForPlaceholder")}
+        accessibilityLabel={t("modelSelector.orchestration.useFor")}
+      />
     </View>
   );
 }
@@ -404,21 +415,56 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,
   },
+  roleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+  },
+  roleRowCompact: {
+    flexWrap: "wrap",
+    rowGap: theme.spacing[2],
+  },
+  modelSlot: {
+    flex: 1,
+    minWidth: 0,
+  },
+  modelSlotCompact: {
+    flexBasis: 160,
+    minWidth: 160,
+  },
+  thinkingSlot: {
+    flexShrink: 0,
+    minWidth: 112,
+  },
+  roleCard: {
+    backgroundColor: theme.colors.surface1,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing[3],
+  },
   members: {
     gap: theme.spacing[2],
   },
-  member: {
+  memberCard: {
+    backgroundColor: theme.colors.surface1,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing[3],
+    gap: theme.spacing[2],
+  },
+  memberTopRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[2],
   },
   memberTarget: {
-    flexShrink: 0,
-    minWidth: 160,
-  },
-  memberNote: {
     flex: 1,
     minWidth: 0,
+  },
+  memberRemove: {
+    flexShrink: 0,
   },
   presetMember: {
     fontSize: theme.fontSize.sm,
