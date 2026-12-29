@@ -11,6 +11,8 @@ const foregroundColorMapping = (theme: Theme) => ({
 export interface PaseoLogoProps {
   size?: number;
   color?: string;
+  /** Crops the canvas to the drawn mark, so `size` is what the eye sees and margins are real. */
+  cropped?: boolean;
 }
 
 export interface PaseoLockupProps {
@@ -27,9 +29,14 @@ export const PASEO_LOCKUP_WIDTH = 580;
 export const PASEO_LOCKUP_HEIGHT = 144;
 export const PASEO_LOCKUP_STROKE_WIDTH = 12.49;
 
-function PaseoLogoMark({ size = 64, color }: PaseoLogoProps) {
+const PASEO_MARK_VIEW_BOX = "0 0 700 700";
+// The square around the stroked mark, round caps included.
+const PASEO_MARK_INK_VIEW_BOX = "86.4 86.4 527.4 527.4";
+
+function PaseoLogoMark({ size = 64, color, cropped = false }: PaseoLogoProps) {
+  const viewBox = cropped ? PASEO_MARK_INK_VIEW_BOX : PASEO_MARK_VIEW_BOX;
   return (
-    <Svg width={size} height={size} viewBox="0 0 700 700" fill="none">
+    <Svg width={size} height={size} viewBox={viewBox} fill="none">
       <Path
         d={PASEO_MARK_PATH}
         stroke={color ?? "currentColor"}
@@ -82,11 +89,11 @@ const ThemedPaseoLogo = withUnistyles(PaseoLogoMark, foregroundColorMapping);
 
 const ThemedPaseoLockup = withUnistyles(PaseoLockupMark, foregroundColorMapping);
 
-export function PaseoLogo({ size = 64, color }: PaseoLogoProps) {
+export function PaseoLogo({ size = 64, color, cropped }: PaseoLogoProps) {
   if (color !== undefined) {
-    return <PaseoLogoMark size={size} color={color} />;
+    return <PaseoLogoMark size={size} color={color} cropped={cropped} />;
   }
-  return <ThemedPaseoLogo size={size} />;
+  return <ThemedPaseoLogo size={size} cropped={cropped} />;
 }
 
 export function PaseoLockup({ height = 22, color }: PaseoLockupProps) {

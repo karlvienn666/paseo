@@ -78,7 +78,11 @@ export interface UseAgentFormStateResult {
   refreshProviderModels: (provider?: AgentProvider) => void;
   refetchProviderModelsIfStale: () => void;
   /** `false` when the provider is unknown or not ready. */
-  setProviderAndModelFromUser: (provider: AgentProvider, modelId: string) => boolean;
+  setProviderAndModelFromUser: (
+    provider: AgentProvider,
+    modelId: string,
+    thinkingOptionId?: string,
+  ) => boolean;
   applyProfileFromUser: (profile: MaterializedAgentProfile) => void;
   clearProviderSelectionFromUser: () => void;
   workingDirIsEmpty: boolean;
@@ -308,8 +312,9 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
   ]);
 
   const setProviderAndModelFromUser = useCallback(
-    (provider: AgentProvider, modelId: string): boolean => {
+    (provider: AgentProvider, modelId: string, thinkingOptionId?: string): boolean => {
       if (!formStore.setProviderAndModel(provider, modelId)) return false;
+      if (thinkingOptionId) dispatch({ type: "SET_THINKING_OPTION_FROM_USER", thinkingOptionId });
       const providerModels = allProviderModels.get(provider) ?? null;
       const nextModelId =
         normalizeSelectedModelId(modelId) || resolveDefaultModelId(providerModels);
@@ -324,7 +329,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
       );
       return true;
     },
-    [allProviderModels, formStore, updateCurrentPreferences],
+    [allProviderModels, dispatch, formStore, updateCurrentPreferences],
   );
 
   const clearProviderSelectionFromUser = useCallback(() => {

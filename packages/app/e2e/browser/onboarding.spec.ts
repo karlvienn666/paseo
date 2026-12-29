@@ -5,11 +5,13 @@ import { expect, metroTest as test } from "../support/fixtures";
 import {
   addProjectFromSetup,
   continueSetup,
+  defaultSystemPromptSwitch,
   expectSetupStep,
   expectSheetCoversSetupCard,
   finishSetup,
   goToSetupStep,
   hostGivesAgentsPaseoTools,
+  hostSystemPrompts,
   hostToolGroups,
   openAppAsNewUser,
   openRelayPairingFromSetup,
@@ -23,6 +25,7 @@ import {
   projectSuggestionRow,
   readFirstLaunch,
   recordFirstLaunch,
+  saveSystemPrompt,
   setupModal,
   setupPrimaryButton,
   setHostTools,
@@ -37,11 +40,24 @@ import {
   saveSkillSelection,
 } from "../support/helpers/agent-skills";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
+import {
+  createCustomCommandButton,
+  echoAgentCommand,
+  fillCustomCommand,
+  openCustomCommand,
+} from "../support/helpers/custom-command";
+import { openDuplicateProvider, submitDuplicate } from "../support/helpers/provider-instances";
+import {
+  chooseProviderAction,
+  expectProviderActionEnabled,
+} from "../support/helpers/provider-header";
 import { enableRelayAndExpectOffer } from "../support/helpers/pair-device";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import {
   installAcpCatalogProvider,
+  closeAddProvider,
   openAddProvider,
+  openProviderRegistry,
   openSettingsHostSection,
 } from "../support/helpers/settings";
 import { createTempDirectory, createTempGitRepo } from "../support/helpers/workspace";
@@ -58,7 +74,7 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
     await openAppAsNewUser(page, host);
 
     await test.step("setup opens on Appearance and a theme applies at once", async () => {
-      await expectSetupStep(page, "Welcome to Paseo");
+      await expectSetupStep(page, "Welcome to Exorseo");
       await pickTheme(page, "Midnight");
       await expect(
         setupModal(page).getByText("Let's start by picking a look", { exact: true }),
@@ -82,28 +98,52 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
       await detail.getByRole("button", { name: "Back to providers", exact: true }).click();
       await expect(detail).toHaveCount(0);
 
-      await setupModal(page).getByTestId("provider-list-add").click();
+      await openAddProvider(page, "list");
       const add = setupSheet(page, "add-provider-sheet");
       await expectSheetCoversSetupCard(page, add);
-      await page.keyboard.press("Escape");
-      await expect(add).toHaveCount(0);
+      await closeAddProvider(page);
       await expectSetupStep(page, "Your providers");
     });
 
     await test.step("a removed provider can be added back with Remove enabled", async () => {
       const detail = setupSheet(page, "provider-settings-sheet");
-      const remove = detail.getByRole("button", { name: "Remove", exact: true });
-
-      await openAddProvider(page);
+      await openProviderRegistry(page, "list");
       await installAcpCatalogProvider(page, "Junie");
       page.once("dialog", (dialog) => void dialog.accept());
-      await remove.click();
+      await chooseProviderAction(page, "Remove");
       await expect(detail).toHaveCount(0);
 
-      await openAddProvider(page);
+      await openProviderRegistry(page, "list");
       await installAcpCatalogProvider(page, "Junie");
-      await expect(remove).toHaveText("Remove");
-      await expect(remove).toBeEnabled();
+      await expectProviderActionEnabled(page, "Remove");
+      await detail.getByRole("button", { name: "Back to providers", exact: true }).click();
+      await expect(detail).toHaveCount(0);
+    });
+
+    await test.step("a provider is duplicated from setup", async () => {
+      const detail = setupSheet(page, "provider-settings-sheet");
+      await openDuplicateProvider(page, "list");
+      await expectSheetCoversSetupCard(page, setupSheet(page, "add-provider-sheet"));
+      await submitDuplicate(page, { name: "Second" });
+      await expect(detail.getByText("Second", { exact: true }).first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await detail.getByRole("button", { name: "Back to providers", exact: true }).click();
+      await expect(detail).toHaveCount(0);
+    });
+
+    await test.step("a custom command provider is added from setup", async () => {
+      const detail = setupSheet(page, "provider-settings-sheet");
+      await openCustomCommand(page, "list");
+      await expectSheetCoversSetupCard(page, setupSheet(page, "add-provider-sheet"));
+      await fillCustomCommand(page, {
+        name: "Setup agent",
+        command: echoAgentCommand(path.join(repo.path, "runs.log")).typed,
+      });
+      await createCustomCommandButton(page).click();
+      await expect(detail.getByText("Setup agent", { exact: true }).first()).toBeVisible({
+        timeout: 30_000,
+      });
       await detail.getByRole("button", { name: "Back to providers", exact: true }).click();
       await expect(detail).toHaveCount(0);
     });
@@ -125,6 +165,7 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
       await continueSetup(page);
       await expectSetupStep(page, "Let agents use Paseo");
       await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
+      await expect(defaultSystemPromptSwitch(setupModal(page))).toBeChecked();
       await expect(
         setupModal(page).getByRole("switch", { name: "Paseo skills", exact: true }),
       ).toBeChecked();
@@ -147,13 +188,41 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
   }
 });
 
+test("a new user follows the OS between Light and pure black", async ({ page }, testInfo) => {
+  const host = await startSetupHost("system-theme");
+
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openAppAsNewUser(page, host);
+    await expectSetupStep(page, "Welcome to Paseo");
+    const shell = page.getByTestId("wide-shell");
+    const systemTile = setupModal(page).getByRole("radio", { name: "System", exact: true });
+
+    await expect(systemTile).toBeChecked();
+    await expect(shell).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    await page.screenshot({ path: testInfo.outputPath("new-user-dark-os.png") });
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(shell).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.screenshot({ path: testInfo.outputPath("new-user-light-os.png") });
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await expectSetupStep(page, "Welcome to Paseo");
+    await expect(systemTile).toBeChecked();
+    await expect(shell).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  } finally {
+    await host.close();
+  }
+});
+
 test("a new user goes from the loading screen straight into setup", async ({ page }) => {
   const host = await startSetupHost("first-launch");
 
   try {
     await recordFirstLaunch(page);
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
 
     const launch = await readFirstLaunch(page);
     expect(launch.appBeforeSetup).toBe(false);
@@ -171,7 +240,7 @@ test("with reduced motion, setup appears without fading in", async ({ page }) =>
     await page.emulateMedia({ reducedMotion: "reduce" });
     await recordFirstLaunch(page);
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
 
     expect((await readFirstLaunch(page)).setupOpacityOnArrival).toBe(1);
   } finally {
@@ -184,17 +253,17 @@ test("changing the theme keeps the setup window in place on every step", async (
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     const setupWindow = await setupModal(page).elementHandle();
 
     for (const title of [
-      "Welcome to Paseo",
+      "Welcome to Exorseo",
       "Your providers",
       "Add your projects",
       "Let agents use Paseo",
       "Take your agents with you",
     ]) {
-      if (title !== "Welcome to Paseo") await continueSetup(page);
+      if (title !== "Welcome to Exorseo") await continueSetup(page);
       await expectSetupStep(page, title);
       const heading = setupModal(page).getByRole("heading", { name: title });
       const headingNode = await heading.elementHandle();
@@ -229,7 +298,7 @@ test("the loading screen stays up while the setup host loads its workspaces", as
     await expect(emptyHome(page)).toHaveCount(0);
 
     gate.releaseHeldClientRequest();
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     expect((await readFirstLaunch(page)).appBeforeSetup).toBe(false);
   } finally {
     await host.close();
@@ -249,7 +318,7 @@ test("a setup host that never loads its workspaces still lands on the home", asy
 
     // Setup still opens once the host answers.
     gate.releaseHeldClientRequest();
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
   } finally {
     await host.close();
   }
@@ -296,7 +365,7 @@ test("setup suggests the repos the user already ran agents in", async ({ page },
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     await goToSetupStep(page, "Projects");
     await expectSetupStep(page, "Add your projects");
 
@@ -370,7 +439,7 @@ test("an existing user only sees setup when they ask for it", async ({ page }) =
     await expect(setupModal(page)).toHaveCount(0);
 
     await showSetupAgainFromSettings(page);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     await expect(setupModal(page).getByRole("tab", { name: "Appearance" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -388,13 +457,22 @@ test("setup choices carry over to Settings and the phone step pairs over relay",
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
 
-    await test.step("Paseo tools start on in setup and Continue turns them on", async () => {
+    await test.step("Paseo tools and the default system prompt start on, and Continue turns them on", async () => {
       await goToSetupStep(page, "Orchestration");
       await expectSetupStep(page, "Let agents use Paseo");
       await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
+      await expect(defaultSystemPromptSwitch(setupModal(page))).toBeChecked();
+      // The switch is only a choice until Continue.
+      expect(await hostSystemPrompts(host)).toEqual({
+        defaultSystemPrompt: false,
+        appendSystemPrompt: "",
+      });
       await continueSetup(page);
+      await expect
+        .poll(() => hostSystemPrompts(host))
+        .toEqual({ defaultSystemPrompt: true, appendSystemPrompt: "" });
     });
 
     await test.step("Phone shows a disabled Tailscale switch and pairs over relay", async () => {
@@ -413,7 +491,26 @@ test("setup choices carry over to Settings and the phone step pairs over relay",
       await page.locator('[data-testid="sidebar-settings"]:visible').first().click();
       await openSettingsHostSection(page, host.serverId, "tools");
       await expect(paseoToolsSwitch(page)).toBeChecked();
+      await expect(defaultSystemPromptSwitch(page)).toBeChecked();
       await page.screenshot({ path: testInfo.outputPath("7-settings-agents.png") });
+    });
+
+    await test.step("the default system prompt switches off and on beside the user's own", async () => {
+      await saveSystemPrompt(page, "Keep replies short.");
+
+      await defaultSystemPromptSwitch(page).click();
+      await expect(defaultSystemPromptSwitch(page)).not.toBeChecked();
+      expect(await hostSystemPrompts(host)).toEqual({
+        defaultSystemPrompt: false,
+        appendSystemPrompt: "Keep replies short.",
+      });
+
+      await defaultSystemPromptSwitch(page).click();
+      await expect(defaultSystemPromptSwitch(page)).toBeChecked();
+      expect(await hostSystemPrompts(host)).toEqual({
+        defaultSystemPrompt: true,
+        appendSystemPrompt: "Keep replies short.",
+      });
     });
   } finally {
     await host.close();
@@ -426,7 +523,7 @@ test("setup offers only Enable tools and keeps the host's tool groups", async ({
   try {
     await setHostTools(host, { groups: { schedules: false, browser: true } });
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     await goToSetupStep(page, "Orchestration");
     await expectSetupStep(page, "Let agents use Paseo");
     await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
@@ -449,7 +546,7 @@ test("with no skills picked, skills read as off and Continue moves on", async ({
 
   try {
     await openAppAsNewUser(page, host);
-    await expectSetupStep(page, "Welcome to Paseo");
+    await expectSetupStep(page, "Welcome to Exorseo");
     await goToSetupStep(page, "Orchestration");
     await expectSetupStep(page, "Let agents use Paseo");
 
@@ -483,7 +580,7 @@ test("in the compact layout, Finish on Orchestration applies its switches", asyn
   try {
     await setHostTools(host, { enabled: false });
     await openAppAsNewUser(page, host);
-    await step("Welcome to Paseo");
+    await step("Welcome to Exorseo");
     await primary("Continue").click();
     await step("Your providers");
     await primary("Continue").click();

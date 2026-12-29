@@ -49,6 +49,27 @@ describe("orchestration presets", () => {
     });
   });
 
+  test("preserves independent thinking levels through nested team labels", () => {
+    const nested = {
+      ...frontend,
+      orchestrator: { ...frontend.orchestrator, thinkingOptionId: "high" },
+      members: [{ ...frontend.members[0]!, thinkingOptionId: "low" }],
+    };
+    const root = {
+      ...fullStack,
+      members: [{ ...fullStack.members[0]!, thinkingOptionId: "medium" }, fullStack.members[1]!],
+    };
+    expect(getTeamFromLabels(presetLabels(root, [root, nested]))?.members).toMatchObject([
+      { thinkingOptionId: "medium" },
+      {
+        preset: {
+          orchestrator: { thinkingOptionId: "high" },
+          members: [{ thinkingOptionId: "low" }],
+        },
+      },
+    ]);
+  });
+
   test("labels a chat with its team and preset, and reads them back", () => {
     const labels = presetLabels(fullStack, presets);
     expect(getTeamFromLabels(labels)?.name).toBe("Full-stack");
