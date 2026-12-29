@@ -223,7 +223,9 @@ export function buildProviderSwitchHandoff(input: {
   );
   const takeoverSection = formatTakeoverContextSection(input.takeoverContext);
 
-  if (entries.length === 0 && !hasOlder && !takeoverSection) {
+  const hasConversation =
+    entries.length > 0 && boundedRows.some((row) => row.item.type !== "provider_switch");
+  if (!hasConversation && !hasOlder && !takeoverSection) {
     return {
       attachment: null,
       summary: {

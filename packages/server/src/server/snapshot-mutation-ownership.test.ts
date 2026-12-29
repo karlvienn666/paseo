@@ -3,6 +3,7 @@ import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js"
 import { createAgentMessageDeliveryStub } from "./test-utils/session-stubs.js";
 import {
   asDaemonConfigStore,
+  asLiveHeartbeats,
   createMessageReceiptsStub,
   createTestCreationService,
   createTestProjectConfigResources,
@@ -205,6 +206,7 @@ describe("snapshot mutation ownership boundary", () => {
         logger: createStub<SessionOptions["logger"]>(logger),
         downloadTokenStore: createStub<SessionOptions["downloadTokenStore"]>({}),
         pushNotifications: createStub<SessionOptions["pushNotifications"]>({}),
+        liveHeartbeats: asLiveHeartbeats(),
         paseoHome: "/tmp/paseo-test",
         projectIconStore: new ProjectIconStore({ paseoHome: "/tmp/paseo-test" }),
         agentManager: createStub<SessionOptions["agentManager"]>({

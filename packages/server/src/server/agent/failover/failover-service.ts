@@ -11,7 +11,7 @@ import type {
 import type { AgentProvider } from "../agent-sdk-types.js";
 import type { AgentManager, ManagedAgent } from "../agent-manager.js";
 import type { AgentStorage } from "../agent-storage.js";
-import { startProviderSwitchTurn } from "../provider-switch-turn.js";
+import { switchProviderAndSend } from "../provider-switch-turn.js";
 import type { ProviderSwitchTakeoverContext } from "../provider-switch/index.js";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
@@ -48,7 +48,7 @@ export interface FailoverProviderCatalog {
 
 export interface ProviderFailoverServiceDependencies {
   agentManager: AgentManager;
-  agentStorage?: Pick<AgentStorage, "get">;
+  agentStorage?: AgentStorage;
   daemonConfigStore: DaemonConfigStore;
   providerCatalog: FailoverProviderCatalog;
   usageResolver?: FailoverUsageResolver;
@@ -334,14 +334,20 @@ export class ProviderFailoverService {
       candidateState.interruptedPrompt,
     );
 
-    const result = await startProviderSwitchTurn({
+    if (!this.deps.agentStorage) {
+      throw new Error("Agent storage is required for provider failover takeover");
+    }
+
+    const result = await switchProviderAndSend({
       agentManager: this.deps.agentManager,
+      agentStorage: this.deps.agentStorage,
       logger: this.logger,
       agentId,
       providerSwitch: resolved.providerSwitch,
       prompt: finalPrompt,
       messageId: `takeover-${randomUUID()}`,
-      interruptRunning: true,
+      idleOnly: false,
+      clearPendingPermissions: true,
       takeoverContext,
       trigger,
       reason,
@@ -351,11 +357,16 @@ export class ProviderFailoverService {
       await result.started;
     }
 
+    const agent = this.deps.agentManager.getAgent(agentId);
+    if (!agent) {
+      throw new Error(`Agent '${agentId}' unavailable after failover switch`);
+    }
+
     return {
-      agent: result.agent,
+      agent,
       switchedTo: {
         provider: resolved.provider,
-        model: resolved.providerSwitch.model ?? result.agent.config.model ?? null,
+        model: resolved.providerSwitch.model ?? agent.config.model ?? null,
         label: resolved.label,
       },
     };
