@@ -162,12 +162,13 @@ function emptyQuotaDetail(
     .join(" ");
 }
 
+const sshSessionVariables = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"];
+
 function accountKey(env: ProviderLaunch["env"]): string {
-  return hashAccountKey(
-    path.resolve(
-      env.ANTIGRAVITY_HOME ?? path.join(env.HOME ?? homedir(), ".gemini", "antigravity-cli"),
-    ),
-  );
+  const home = env.HOME || env.USERPROFILE || homedir();
+  const base = path.resolve(env.ANTIGRAVITY_HOME ?? path.join(home, ".gemini", "antigravity-cli"));
+  const usesFileToken = sshSessionVariables.some((name) => Boolean(env[name]));
+  return hashAccountKey(usesFileToken ? `${base}:file` : base);
 }
 
 function formatWindowLabel(name: string, window: string | undefined): string {
@@ -267,7 +268,7 @@ export class Usage {
       icon: "icon.svg",
       input,
       provider: "antigravity",
-      locatorEnvKeys: ["ANTIGRAVITY_HOME"],
+      locatorEnvKeys: ["ANTIGRAVITY_HOME", "HOME", "USERPROFILE", "SSH_CONNECTION"],
       // Each quota check refreshes on Google's backend, and Google publishes no safe
       // polling interval. Google's CLI maintainers ask callers to run it only when the user asks.
       refresh: "manual",

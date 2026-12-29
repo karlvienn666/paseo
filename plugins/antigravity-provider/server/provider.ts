@@ -1,6 +1,7 @@
 import { parseTurnError } from "./turn-error.js";
 import { isVersionAtLeast, parseSemverTriplet, readAgyVersion } from "./agy-cli.js";
 import { createAntigravityInstallation } from "./installation.js";
+import { antigravityInstanceHooks } from "./instance-hooks.js";
 import {
   runAcpProvider,
   type AcpModeMetadata,
@@ -180,6 +181,8 @@ export function createAntigravityProvider(): ProviderRegistration {
   });
   return {
     ...provider,
+    command: ["agy", "acp"],
+    instance: antigravityInstanceHooks,
     docsUrl: "https://paseo.sh/docs/supported-providers/antigravity#troubleshooting",
     installation: createAntigravityInstallation(),
     async status({ launch }) {
